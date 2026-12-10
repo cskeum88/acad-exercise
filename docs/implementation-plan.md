@@ -32,6 +32,8 @@ Stage 4 조건부 승인에 붙은 조건이다. 답이 늦어도 오른쪽 대�
 4. A의 예약이 확정된다. 화면에 예약한 기기(예: K0001)가 보이고, A는 "이용 시작" 버튼 하나로 이용을 시작한 뒤 반납한다. 번호를 다시 입력하지 않는다.
 5. 그동안 B의 목록에서 1번이 사라졌다가, 반납한 뒤 다시 나타난다.
 
+> 2026-12-10 결정 (사용자): ③ 핵심 거래는 가짜 결제로 진행한다. 실제 토스 테스트 결제(②의 남은 완료 기준)는 뒤로 미룬다. 시연이 실감 나도록 ⑤의 네이버 지도 전에 가상 캠퍼스 2D 지도(화면 안의 그림)와 "가까운 기기 찾기"를 먼저 넣는다. 가까운 기기 계산은 브라우저에서 한다(C5: 학생 위치는 서버로 보내지 않는다). 시연 모드에서는 가상 캠퍼스 안의 "내 위치"를 지도에서 찍어 옮길 수 있고, 반납 위치도 그 자리로 기록한다(source `map`). 가상 지도 단계에서는 브라우저 GPS를 읽지 않는다(가상 캠퍼스 밖의 실제 위치는 쓸모가 없고, 위치 동의 전에 위치를 묻지 않기 위해서다). 실제 GPS는 ⑤의 실제 지도와 함께 붙인다. 추가 요금을 짧게 시연하려면 운영 규칙 파일의 시간 값을 줄인다(예: 선결제 1분, 추가 요금 단위 1분, 유예 0분, 최대 3분). 30초 안에 새 예약부터 적용된다.
+
 > 2026-12-10 변경 (사용자 결정): 뼈대에서는 기기 앞에 있는지 확인하지 않고 버튼만 둔다. ⑤에서 QR 카메라가 들어오면 같은 버튼이 QR 스캔을 열어 예약한 기기인지 확인한다(S4, F09는 그대로). 카메라를 쓸 수 없을 때만 기기 번호를 입력한다.
 
 ### 관통하는 아키텍처 경로
@@ -323,7 +325,15 @@ type Service interface {
 // internal/payment — 진입점과 스케줄러가 부르는 구체 메서드 (모듈 사이 약속이 아니다)
 //   ConfirmRedirect(ctx, orderID, paymentKey, amount) (Result, error) // /payments/success. done | pending | failed
 //   FailRedirect(ctx, orderID, code) error                             // /payments/fail
-//   Reconcile(ctx) (int, error)                                         // 1분 대사
+//   Reconcile(ctx) (int, error)                                         // 1분 대사. 승인 후 대여에 못 알린 건도 다시 알린다
+//   ProcessRefunds(ctx) (int, error)                                    // 1분마다 환불 요청을 토스에 취소 요청
+//   UnpaidAmount(ctx, userID) (int64, error)                            // /api/me/rental 의 unpaid
+//   PayUnpaid(ctx, userID) (Checkout, error)                            // /api/unpaid/pay. NO_UNPAID, PAYMENT_IN_PROGRESS
+// RentalGate 는 선결제에만 쓴다. 추가 요금은 끝난 대여의 빚이라 대여에 묻지도 알리지도 않는다.
+// OnPaid 는 여러 번 불려도 되고, 예약이 이미 풀렸으면 payment.ErrNotWaiting 을 감싸 돌려준다 → 결제가 OnPaidTooLate 로 환불을 맡긴다.
+
+// internal/rental — 스케줄러가 1분마다 부르는 구체 메서드
+//   ExpireOverdue(ctx) (int, error) // 결제 제한 시간이 지난 "결제 대기"와 예약 유지 시간이 지난 "확정"을 끝내고 환불 요청
 
 // internal/user — 대여가 부른다
 type Consents struct {
@@ -385,6 +395,46 @@ CREATE UNIQUE INDEX rentals_one_active_per_user ON rentals (user_id)
 
 트랜잭션 안에서는 토스를 부르지 않는다. 환불은 트랜잭션이 끝난 뒤 결제 모듈이 처리한다.
 
+**시간이 지난 예약 끝내기** (F21, AD-F003). 2026-12-10 추가.
+
+- 결제 제한 시간이 지난 "결제 대기"와 예약 유지 시간이 지난 "확정"은 진행 중으로 보지 않는다. 목록, 내 상태, 신고는 이 대여를 없는 것으로 다룬다.
+- 이런 대여는 두 곳에서 끝낸다(`expired`). 하나는 다음 예약 트랜잭션의 1단계이고, 다른 하나는 1분마다 도는 정리 작업("시간 초과 정리": `rental.ExpireOverdue` 다음 `payment.ProcessRefunds`)이다.
+- 결제 전이면 낼 돈을 `void`로 바꾸고, 결제했으면 환불 요청을 기록한다. 환불 사유는 `pay_deadline`(결제 대기 만료)과 `hold_expired`(확정 후 시작 안 함)다.
+- "승인 확인 중" 5분은 결제 대사가 "확인 필요"로 돌리며 처리한다.
+
+**환불 요청** (`refunds`). 2026-12-10 추가 (사용자 승인).
+
+| 상태 | 뜻 |
+|---|---|
+| `requested` 요청됨 | 장부에 기록했고 토스 취소를 기다림 |
+| `done` 완료 | 토스가 취소함. 낼 돈은 `refunded`, 결제 시도는 `cancelled` |
+| `needs_review` 확인 필요 | 토스가 거절했고 조회해도 취소가 아님, 또는 5분 동안 결과를 모름. 관리자 화면(④-b)에서 사람이 본다 |
+
+- 낼 돈 1건에 환불은 1건이고 전액이다(`charge_id` 고유). 환불 요청 ID가 토스 취소의 멱등키다.
+- 결과를 모르면 다음 주기에 같은 멱등키로 다시 요청한다.
+- 사유는 `pay_deadline`, `hold_expired`, `paid_too_late`(풀어 준 예약이 늦게 승인됨), `device_reported`(이용 전 고장 신고)다.
+
+**반납과 추가 요금** (F11, F12, F31). 2026-12-10 추가 (사용자 승인).
+
+- 반납 트랜잭션은 다음을 한 번에 한다.
+  - 대여를 `returned`로 바꾼다.
+  - 위치정보 수신 사실을 감사 기록에 남긴다.
+  - 반납 위치를 `return_locations`(rental_id, lat, lng, source, recorded_at)에 기록한다. 보관 기간이 지나면 파기한다(F22, 잠정 6개월).
+  - 기기 위치를 반납 위치로 옮긴다.
+- 이용 시간(분, 버림)이 선결제 시간 + 유예를 넘으면 추가 요금 낼 돈(`extra`)을 만들고 `rentals.extra_charge_id`에 잇는다. 금액은 예약 때 복사한 규칙으로 계산한다(AD-I004). 계산은 `internal/rental/fee.go` 한 곳에만 둔다.
+- 결제창은 트랜잭션이 끝난 뒤 연다. 결제하지 않으면 `open`으로 남고, 이것이 미납이다. 미납이 있으면 예약을 막고(`UNPAID`), 미납 결제(`/api/unpaid/pay`)로 푼다. 진행 중인 결제 시도가 있으면 새로 열지 않는다(`PAYMENT_IN_PROGRESS`, 원칙 8).
+
+**고장 신고** (`device_reports`, F30). 2026-12-10 추가 (사용자 승인).
+
+- 자기가 "확정" 또는 "이용 중"인 기기만 신고할 수 있다(`NOT_YOUR_DEVICE`). 종류는 `broken`, `missing`, `battery`다.
+- 신고하면 기기 운영 상태를 `reported`로 바꿔 목록에서 숨긴다.
+- "확정"이면 대여를 `cancelled`로 끝내고 선결제 환불을 요청한다(`refunded` true). "이용 중"이면 이용을 이어 가고, 반납하면 기기는 숨긴 채로 남는다.
+
+**승인 알림 다시 보내기** (대사 완성, AD-I002). 2026-12-10 추가 (사용자 승인).
+
+- `payment_attempts.gate_notified_at`은 선결제 승인을 대여에 알린 시각이다.
+- 승인을 장부에 반영한 직후 서버가 멈춰 알리지 못하면, 대사가 60초 뒤 다시 알린다.
+
 **기기 운영 상태**: `active`, `needs_check` 점검 필요, `repair` 수리 중, `charging` 충전 중, `reported` 신고됨. `active`가 아니면 학생 목록에서 숨긴다. 이 값은 대여 모듈만 바꾼다(의존 규칙 4). 예약·이용 중 여부는 기기에 따로 적지 않고 진행 중인 대여로 판단한다.
 
 **결제 장부** (architecture.md C4)
@@ -402,7 +452,7 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 
 주문번호는 결제 시도를 기록할 때 먼저 만든다. 멱등키는 결제 시도 ID(승인)와 환불 요청 ID(취소)를 쓴다.
 
-**그 밖의 테이블**: `users`(계정, 위치 동의, 면허 확인 기록), `devices`, `rule_versions`(마지막 정상 규칙과 반영 시각), `access_logs`(접근 기록), `return_locations`(반납 위치, 보관 기간이 지나면 파기), `shuttle_devices`(단말과 키 해시), `shuttle_routes`, `shuttle_stops`, `shuttle_positions`.
+**그 밖의 테이블**: `users`(계정, 위치 동의, 면허 확인 기록), `devices`, `rule_versions`(마지막 정상 규칙과 반영 시각), `access_logs`(접근 기록), `return_locations`(반납 위치, 보관 기간이 지나면 파기), `refunds`(환불 요청), `device_reports`(고장 신고), `shuttle_devices`(단말과 키 해시), `shuttle_routes`, `shuttle_stops`, `shuttle_positions`.
 
 ### 3.5 HTTP API
 
@@ -419,14 +469,16 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 | 기능 | 요청 | 보내는 값 | 받는 값 | 실패 코드 |
 |---|---|---|---|---|
 | 로그인 시작 | GET `/auth/login` | — | SSO 또는 가짜 로그인 화면으로 이동 | — |
-| 주변 기기·셔틀 (폴링) | GET `/api/nearby` | — | `generatedAt`, `pollSeconds`, `devices`(id, number, kind, lat, lng, prepaidFee, extraFee), `shuttles`(routeId, routeName, lat, lng, nextStop, etaMinutes, stale) | — |
+| 주변 기기·셔틀 (폴링) | GET `/api/nearby` | — | `generatedAt`, `pollSeconds`, `rules`(prepaidMinutes, extraUnitMinutes, extraGraceMinutes: 현재 운영 규칙의 시간 값, 기기 상세 표시용), `devices`(id, number, kind, lat, lng, prepaidFee, extraFee), `shuttles`(routeId, routeName, lat, lng, nextStop, etaMinutes, stale) | — |
 | 위치 동의, 면허 확인 | POST `/api/me/consents` | `location`, `license` (true) | 204 | — |
 | 예약 | POST `/api/reservations` | `deviceId` | `rentalId`, `orderId`, `orderName`, `amount`, `payDeadline`, `checkout`(kind: `toss` 또는 `demo`, clientKey 또는 url) | `DEVICE_TAKEN`, `ALREADY_ACTIVE`, `DEVICE_UNAVAILABLE`, `UNPAID`, `NO_CONSENT`, `LICENSE_REQUIRED` |
-| 내 예약·이용 상태 | GET `/api/me/rental` | — | `rental`(null 또는 id, status, deviceNumber, kind, payDeadline, holdUntil, startedAt, elapsedMinutes, expectedExtra), `unpaid`(null 또는 amount) | — |
+| 내 예약·이용 상태 | GET `/api/me/rental` | — | `rental`(null 또는 id, status, deviceId, deviceNumber, kind, payDeadline, holdUntil, startedAt, elapsedMinutes, expectedExtra), `unpaid`(null 또는 amount) | — |
 | 이용 시작 | POST `/api/rentals/start` | `code` (QR 내용 또는 기기 번호) | `startedAt` | `NO_RESERVATION`, `WRONG_DEVICE`, `HOLD_EXPIRED` |
 | 반납 | POST `/api/rentals/return` | `lat`, `lng`, `source`(`gps` 또는 `map`) | `minutes`, `extraAmount`, 추가 요금이 있으면 `orderId`와 `checkout` | `NOT_IN_USE` |
 | 고장 신고 | POST `/api/reports` | `deviceId`, `kind`(`broken`, `missing`, `battery`), `memo` | `refunded` (이용 전이면 true) | `NOT_YOUR_DEVICE` |
 | 미납 결제 시작 | POST `/api/unpaid/pay` | — | `orderId`, `amount`, `checkout` | `NO_UNPAID`, `PAYMENT_IN_PROGRESS` |
+
+2026-12-10 추가 (사용자 승인): `/api/nearby`의 `rules`, `/api/me/rental`의 `rental.deviceId`. 기존 필드는 그대로다.
 
 폴링 간격은 서버가 `pollSeconds`로 알려 준다. 기본 5초이고 7초까지 바꿀 수 있다. 화면은 보이는 동안에만 폴링한다.
 

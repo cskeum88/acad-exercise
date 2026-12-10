@@ -35,12 +35,24 @@ type Shuttle struct {
 	Stale      bool    `json:"stale"`
 }
 
+// RuleTimes 는 기기 상세에 보여 줄 현재 운영 규칙의 시간 값이다. 단위는 분이다.
+type RuleTimes struct {
+	PrepaidMinutes    int `json:"prepaidMinutes"`
+	ExtraUnitMinutes  int `json:"extraUnitMinutes"`
+	ExtraGraceMinutes int `json:"extraGraceMinutes"`
+}
+
 // Snapshot 은 /api/nearby 응답 그대로의 메모리 목록이다.
 type Snapshot struct {
 	GeneratedAt time.Time `json:"generatedAt"`
 	PollSeconds int       `json:"pollSeconds"`
+	Rules       RuleTimes `json:"rules"`
 	Devices     []Device  `json:"devices"`
 	Shuttles    []Shuttle `json:"shuttles"`
+}
+
+func ruleTimes(r rules.Rules) RuleTimes {
+	return RuleTimes{PrepaidMinutes: r.Time.PrepaidMinutes, ExtraUnitMinutes: r.Time.ExtraUnitMinutes, ExtraGraceMinutes: r.Time.ExtraGraceMinutes}
 }
 
 // Module 은 조회 모듈이다.
@@ -55,7 +67,7 @@ type Module struct {
 // New 는 조회 모듈을 만든다. 첫 Refresh 전에는 빈 목록을 돌려준다.
 func New(devices rental.Availability, r rules.Current, c clock.Clock, pollSeconds int) *Module {
 	m := &Module{devices: devices, rules: r, clock: c, pollSeconds: pollSeconds}
-	m.cur.Store(&Snapshot{GeneratedAt: c.Now(), PollSeconds: pollSeconds, Devices: []Device{}, Shuttles: []Shuttle{}})
+	m.cur.Store(&Snapshot{GeneratedAt: c.Now(), PollSeconds: pollSeconds, Rules: ruleTimes(r.Get()), Devices: []Device{}, Shuttles: []Shuttle{}})
 	return m
 }
 
@@ -65,14 +77,15 @@ func (m *Module) Refresh(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	fees := m.rules.Get().Fees
+	r := m.rules.Get()
+	fees := r.Fees
 	devices := make([]Device, 0, len(list))
 	for _, d := range list {
 		f := fees[d.Kind]
 		devices = append(devices, Device{ID: d.ID, Number: d.Number, Kind: d.Kind, Lat: d.Lat, Lng: d.Lng,
 			PrepaidFee: f.PrepaidFee, ExtraFee: f.ExtraFee})
 	}
-	m.cur.Store(&Snapshot{GeneratedAt: m.clock.Now(), PollSeconds: m.pollSeconds, Devices: devices, Shuttles: []Shuttle{}})
+	m.cur.Store(&Snapshot{GeneratedAt: m.clock.Now(), PollSeconds: m.pollSeconds, Rules: ruleTimes(r), Devices: devices, Shuttles: []Shuttle{}})
 	return nil
 }
 

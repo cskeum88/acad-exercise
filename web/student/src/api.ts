@@ -4,6 +4,7 @@ export type RentalStatus = 'pending_payment' | 'confirming' | 'reserved' | 'in_u
 export interface Rental {
   id: string
   status: RentalStatus
+  deviceId: string
   deviceNumber: string
   kind: Kind
   payDeadline: string
@@ -25,9 +26,15 @@ export interface Device {
   prepaidFee: number
   extraFee: number
 }
+export interface Rules {
+  prepaidMinutes: number
+  extraUnitMinutes: number
+  extraGraceMinutes: number
+}
 export interface Nearby {
   generatedAt: string
   pollSeconds: number
+  rules: Rules
   devices: Device[]
   shuttles: unknown[]
 }
@@ -37,12 +44,25 @@ export interface Reservation {
   orderName: string
   amount: number
   payDeadline: string
-  checkout: { kind: 'demo' | 'toss'; url?: string; clientKey?: string }
+  checkout: Checkout
+}
+export interface Checkout {
+  kind: 'demo' | 'toss'
+  url?: string
+  clientKey?: string
 }
 export interface ReturnResult {
   minutes: number
   extraAmount: number
+  orderId?: string
+  checkout?: Checkout
 }
+export interface UnpaidPay {
+  orderId: string
+  amount: number
+  checkout: Checkout
+}
+export type ReportKind = 'broken' | 'missing' | 'battery'
 
 export class ApiError extends Error {
   status: number
@@ -83,6 +103,9 @@ export const api = {
   reserve: (deviceId: string) => request<Reservation>('POST', '/api/reservations', { deviceId }),
   start: (code: string) => request<{ startedAt: string }>('POST', '/api/rentals/start', { code }),
   consent: (c: { location?: true; license?: true }) => request<void>('POST', '/api/me/consents', c),
+  unpaidPay: () => request<UnpaidPay>('POST', '/api/unpaid/pay'),
+  report: (deviceId: string, kind: ReportKind, memo: string) =>
+    request<{ refunded: boolean }>('POST', '/api/reports', { deviceId, kind, memo }),
   giveBack: (lat: number, lng: number, source: 'gps' | 'map') =>
     request<ReturnResult>('POST', '/api/rentals/return', { lat, lng, source }),
 }

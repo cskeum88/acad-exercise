@@ -124,6 +124,15 @@ func (e *env) status(t *testing.T, table, id string) string {
 	return s
 }
 
+func (e *env) count(t *testing.T, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if _, err := store.One(context.Background(), e.db, sql, args, &n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
 func (e *env) confirm(t *testing.T, co payment.Checkout, b fakepay.Behavior, amount int64) payment.Result {
 	t.Helper()
 	key := e.gw.Authorize(co.OrderID, amount, b)
@@ -335,7 +344,7 @@ func TestOneInflightAttemptPerCharge(t *testing.T) {
 	}
 }
 
-func TestRequestRefund(t *testing.T) {
+func TestRequestRefundBeforePaymentVoidsCharge(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	open := e.charge(t, payment.KindPrepaid, 1500)
@@ -346,11 +355,129 @@ func TestRequestRefund(t *testing.T) {
 	if e.status(t, "charges", open) != "void" || e.status(t, "payment_attempts", co.AttemptID) != "expired" {
 		t.Fatal("결제 전 낼 돈은 취소돼야 함")
 	}
+}
+
+// 결제한 낼 돈의 환불: 트랜잭션 안에서는 기록만 하고, ProcessRefunds 가 토스에 취소를 요청한다 (원칙 12, 14).
+func TestRefundAfterPayment(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
 	paid := e.charge(t, payment.KindPrepaid, 1500)
-	e.confirm(t, e.checkout(t, paid), fakepay.Success, 1500)
-	err := e.db.InTx(ctx, func(tx store.Tx) error { return e.pay.RequestRefund(ctx, tx, paid, "test") })
-	if !errors.Is(err, payment.ErrRefundNotReady) {
-		t.Fatalf("결제 후 환불은 ③ 단계: %v", err)
+	co := e.checkout(t, paid)
+	if got := e.confirm(t, co, fakepay.Success, 1500); got != payment.ResultDone {
+		t.Fatalf("결제 = %s", got)
+	}
+	for range 2 { // 두 번 요청해도 환불은 1건
+		if err := e.db.InTx(ctx, func(tx store.Tx) error { return e.pay.RequestRefund(ctx, tx, paid, "hold_expired") }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := e.count(t, `SELECT count(*) FROM refunds WHERE charge_id = $1 AND status = 'requested'`, paid); n != 1 {
+		t.Fatalf("환불 요청 %d건", n)
+	}
+	if st, _ := e.gw.Lookup(ctx, co.OrderID); st != portpay.StatusApproved || e.status(t, "charges", paid) != "paid" {
+		t.Fatal("기록만 해야 하는데 취소가 이미 일어남")
+	}
+	if n, err := e.pay.ProcessRefunds(ctx); err != nil || n != 1 {
+		t.Fatalf("환불 처리 %d건, %v", n, err)
+	}
+	if st, _ := e.gw.Lookup(ctx, co.OrderID); st != portpay.StatusCanceled {
+		t.Fatalf("토스 상태 = %s", st)
+	}
+	if e.status(t, "charges", paid) != "refunded" || e.status(t, "payment_attempts", co.AttemptID) != "cancelled" {
+		t.Fatal("장부가 환불됨·취소됨이어야 함")
+	}
+	if n, _ := e.pay.ProcessRefunds(ctx); n != 0 {
+		t.Fatalf("끝난 환불을 다시 처리함: %d건", n)
+	}
+}
+
+// flakyCancel 은 취소 요청에 답하지 않거나(down) 거절하는(reject) 토스다.
+type flakyCancel struct {
+	*fakepay.Gateway
+	mu   sync.Mutex
+	mode string
+	keys []string
+}
+
+func (f *flakyCancel) Cancel(ctx context.Context, r portpay.CancelRequest) (portpay.Outcome, error) {
+	f.mu.Lock()
+	mode := f.mode
+	f.keys = append(f.keys, r.IdempotencyKey)
+	f.mu.Unlock()
+	switch mode {
+	case "down":
+		return portpay.OutcomeUnknown, errors.New("시간 초과")
+	case "reject":
+		return portpay.OutcomeFailed, nil
+	}
+	return f.Gateway.Cancel(ctx, r)
+}
+
+func (f *flakyCancel) set(mode string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.mode = mode
+}
+
+// 취소 결과를 모르면 같은 멱등키로 다시 요청하고, 5분이 지나도 모르거나 거절되면 "확인 필요"로 둔다.
+func TestRefundRetriesWithSameKeyThenNeedsReview(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	flaky := &flakyCancel{Gateway: e.gw, mode: "down"}
+	pay := payment.New(e.db, flaky, e.clock, payment.Config{ApproveTimeout: time.Minute, ReviewAfter: 5 * time.Minute})
+	refund := func() (chargeID string) {
+		t.Helper()
+		id := e.charge(t, payment.KindPrepaid, 1500)
+		e.confirm(t, e.checkout(t, id), fakepay.Success, 1500)
+		if err := e.db.InTx(ctx, func(tx store.Tx) error { return pay.RequestRefund(ctx, tx, id, "test") }); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	refundStatus := func(chargeID string) string {
+		t.Helper()
+		var s string
+		if _, err := store.One(ctx, e.db, `SELECT status FROM refunds WHERE charge_id = $1`, []any{chargeID}, &s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+
+	first := refund()
+	if _, err := pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if refundStatus(first) != "requested" || e.status(t, "charges", first) != "paid" {
+		t.Fatal("모르면 그대로 두고 다시 요청해야 함")
+	}
+	flaky.set("")
+	if _, err := pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if refundStatus(first) != "done" || e.status(t, "charges", first) != "refunded" {
+		t.Fatal("다시 요청해 취소되면 완료여야 함")
+	}
+	if len(flaky.keys) != 2 || flaky.keys[0] != flaky.keys[1] {
+		t.Fatalf("다시 요청할 때 같은 멱등키를 써야 함: %v", flaky.keys)
+	}
+
+	flaky.set("down")
+	slow := refund()
+	e.clock.Advance(5 * time.Minute)
+	if _, err := pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if refundStatus(slow) != "needs_review" || e.status(t, "charges", slow) != "paid" {
+		t.Fatal("5분이 지나도 모르면 확인 필요여야 함")
+	}
+
+	flaky.set("reject")
+	rejected := refund()
+	if _, err := pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if refundStatus(rejected) != "needs_review" {
+		t.Fatal("거절되고 조회해도 취소가 아니면 확인 필요여야 함")
 	}
 }
 

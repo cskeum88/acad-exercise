@@ -15,6 +15,7 @@ import (
 	"campusmobility/internal/adapter/postgres/pgtest"
 	"campusmobility/internal/audit"
 	"campusmobility/internal/payment"
+	portpay "campusmobility/internal/port/payment"
 	"campusmobility/internal/port/store"
 	"campusmobility/internal/rental"
 	"campusmobility/internal/rules"
@@ -41,10 +42,34 @@ func (s *switchableRules) set(r rules.Rules) {
 	s.r = r
 }
 
+// lookupSwitch 는 토스 조회가 한동안 안 되는 상황을 만든다.
+type lookupSwitch struct {
+	*fakepay.Gateway
+	mu   sync.Mutex
+	down bool
+}
+
+func (l *lookupSwitch) Lookup(ctx context.Context, orderID string) (portpay.TossStatus, error) {
+	l.mu.Lock()
+	down := l.down
+	l.mu.Unlock()
+	if down {
+		return portpay.StatusUnknown, errors.New("조회 시간 초과")
+	}
+	return l.Gateway.Lookup(ctx, orderID)
+}
+
+func (l *lookupSwitch) set(down bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.down = down
+}
+
 type env struct {
 	db     *postgres.DB
 	clock  *fakeclock.Clock
 	gw     *fakepay.Gateway
+	net    *lookupSwitch
 	pay    *payment.Module
 	rental *rental.Module
 	rules  *switchableRules
@@ -63,7 +88,8 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	e := &env{db: pgtest.New(t), clock: fakeclock.New(t0), gw: fakepay.New(), rules: &switchableRules{r: loaded.Get()}}
-	e.pay = payment.New(e.db, e.gw, e.clock, payment.Config{
+	e.net = &lookupSwitch{Gateway: e.gw}
+	e.pay = payment.New(e.db, e.net, e.clock, payment.Config{
 		CheckoutKind: "demo", DemoCheckoutURL: "/demo/pay",
 		ApproveTimeout: 60 * time.Second, WaitForResult: 2 * time.Second,
 		ReconcileAfter: 60 * time.Second, ReviewAfter: 5 * time.Minute,
@@ -398,15 +424,12 @@ func TestStartAndReturnErrors(t *testing.T) {
 	}
 }
 
-func TestLatePaymentAfterReleaseIsReported(t *testing.T) {
+func TestPaymentCallbacksForUnknownCharge(t *testing.T) {
 	e := newEnv(t)
 	a := e.users(t, 1)[0]
 	res := e.reserve(t, a, "dev_k0001")
 	if ok, err := e.rental.CanApprove(context.Background(), res.Checkout.AttemptID); ok || err != nil {
 		t.Fatalf("없는 낼 돈은 승인하면 안 됨: %v, %v", ok, err)
-	}
-	if err := e.rental.OnPaidTooLate(context.Background(), "chg_x"); !errors.Is(err, payment.ErrRefundNotReady) {
-		t.Fatalf("늦은 승인은 환불이 필요하다고 알려야 함: %v", err)
 	}
 	if err := e.rental.OnPaid(context.Background(), "chg_x"); !errors.Is(err, rental.ErrNotConfirming) {
 		t.Fatalf("승인 확인 중이 아닌 대여: %v", err)
@@ -516,4 +539,135 @@ func TestReturnRecordsLocationAccess(t *testing.T) {
 	if _, err := e.db.Exec(ctx, `UPDATE access_logs SET actor_id = 'x'`); err == nil {
 		t.Fatal("접근 기록을 고칠 수 있으면 안 됨")
 	}
+}
+
+// 확정 후 예약 유지 시간 안에 시작하지 않으면 예약이 끝나고 선결제가 환불되며 기기가 돌아온다 (F21, AD-I003).
+// 1분 정리를 기다리지 않아도 학생 화면과 목록에서는 바로 사라지고, 같은 학생이나 다른 학생이 바로 예약할 수 있다.
+func TestHoldExpiryReleasesDeviceAndRefunds(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	ids := e.users(t, 2)
+	a, b := ids[0], ids[1]
+	res := e.reserve(t, a, "dev_k0001")
+	if got := e.payFor(t, res, fakepay.Success); got != payment.ResultDone {
+		t.Fatalf("결제 = %s", got)
+	}
+	hold := time.Duration(e.rules.Get().Time.HoldMinutes) * time.Minute
+	e.clock.Advance(hold - time.Second)
+	if e.myStatus(t, a) != "reserved" || e.available(t)["K0001"] {
+		t.Fatal("유지 시간 안에는 예약이 살아 있어야 함")
+	}
+	e.clock.Advance(time.Second)
+	if s := e.myStatus(t, a); s != "" {
+		t.Fatalf("유지 시간이 지나면 내 예약에서 사라져야 함: %q", s)
+	}
+	if !e.available(t)["K0001"] {
+		t.Fatal("유지 시간이 지나면 목록에 돌아와야 함")
+	}
+	if _, err := e.rental.Start(ctx, a, "K0001"); !errors.Is(err, rental.ErrHoldExpired) {
+		t.Fatalf("유지 시간이 지난 시작: %v", err)
+	}
+
+	// 정리 작업 전에 다른 학생이 바로 예약하면, 그 트랜잭션이 먼저 끝내고 환불을 기록한다 (원칙 12).
+	if _, err := e.rental.Reserve(ctx, b, "dev_k0001"); err != nil {
+		t.Fatalf("유지 시간이 지난 기기는 바로 예약돼야 함: %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM rentals WHERE id = $1 AND status = 'expired'`, res.RentalID); n != 1 {
+		t.Fatal("A 의 예약이 끝나야 함")
+	}
+	if n := e.count(t, `SELECT count(*) FROM refunds WHERE reason = 'hold_expired' AND status = 'requested'`); n != 1 {
+		t.Fatalf("환불 요청 %d건", n)
+	}
+	if n, err := e.pay.ProcessRefunds(ctx); err != nil || n != 1 {
+		t.Fatalf("환불 처리 %d건, %v", n, err)
+	}
+	if st, _ := e.gw.Lookup(ctx, res.Checkout.OrderID); st != portpay.StatusCanceled {
+		t.Fatalf("선결제가 취소되지 않음: %s", st)
+	}
+
+	// A 는 다른 기기를 바로 예약할 수 있다.
+	if _, err := e.rental.Reserve(ctx, a, "dev_k0002"); err != nil {
+		t.Fatalf("A 의 새 예약: %v", err)
+	}
+}
+
+// 1분 정리 작업: 결제 제한 시간이 지난 "결제 대기"는 취소, 유지 시간이 지난 "확정"은 환불 요청 (AD-I003).
+func TestExpireOverdueJob(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	ids := e.users(t, 3)
+	unpaid := e.reserve(t, ids[0], "dev_k0001") // 결제창을 열고 떠남
+	paid := e.reserve(t, ids[1], "dev_k0002")
+	e.payFor(t, paid, fakepay.Success)
+	using := e.reserve(t, ids[2], "dev_b0001")
+	e.payFor(t, using, fakepay.Success)
+	if _, err := e.rental.Start(ctx, ids[2], "B0001"); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := e.rental.ExpireOverdue(ctx); err != nil || n != 0 {
+		t.Fatalf("아직 끝낼 것이 없어야 함: %d, %v", n, err)
+	}
+	r := e.rules.Get().Time
+	e.clock.Advance(time.Duration(max(r.PaymentTimeoutMinutes, r.HoldMinutes)) * time.Minute)
+	if n, err := e.rental.ExpireOverdue(ctx); err != nil || n != 2 {
+		t.Fatalf("끝낸 예약 %d건, %v (기대 2)", n, err)
+	}
+	if e.count(t, `SELECT count(*) FROM charges WHERE status = 'void'`) != 1 ||
+		e.count(t, `SELECT count(*) FROM refunds WHERE status = 'requested'`) != 1 {
+		t.Fatal("결제 전은 취소, 결제 후는 환불 요청이어야 함")
+	}
+	if e.myStatus(t, ids[2]) != "in_use" {
+		t.Fatal("이용 중인 대여는 건드리면 안 됨")
+	}
+	if n := e.count(t, `SELECT count(*) FROM rentals WHERE id IN ($1, $2) AND status = 'expired'`, unpaid.RentalID, paid.RentalID); n != 2 {
+		t.Fatalf("끝난 예약 %d건", n)
+	}
+	if n, _ := e.rental.ExpireOverdue(ctx); n != 0 {
+		t.Fatalf("두 번 끝내면 안 됨: %d", n)
+	}
+}
+
+// 풀어 준 예약이 뒤늦게 승인되면 예약을 되살리지 않고 환불한다 (C4×C6, 이중 결제 0건).
+func TestLateApprovalIsRefunded(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	a := e.users(t, 1)[0]
+	res := e.reserve(t, a, "dev_k0001")
+	e.net.set(true) // 승인 응답도, 조회도 안 된다. 토스에서는 사실 승인됐다.
+	if got := e.payFor(t, res, fakepay.NoResponse); got != payment.ResultPending {
+		t.Fatalf("응답 없음 = %s", got)
+	}
+	e.clock.Advance(5*time.Minute + time.Second)
+	if _, err := e.pay.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.myStatus(t, a) != "" || !e.available(t)["K0001"] {
+		t.Fatal("5분이 지나도 모르면 기기를 풀어 줘야 함")
+	}
+
+	e.net.set(false) // 조회가 돌아오니 승인돼 있었다
+	if _, err := e.pay.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.myStatus(t, a) != "" {
+		t.Fatal("늦게 승인된 예약을 되살리면 안 됨")
+	}
+	if n := e.count(t, `SELECT count(*) FROM refunds WHERE reason = 'paid_too_late'`); n != 1 {
+		t.Fatalf("늦은 승인의 환불 요청 %d건", n)
+	}
+	if _, err := e.pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := e.gw.Lookup(ctx, res.Checkout.OrderID); st != portpay.StatusCanceled {
+		t.Fatalf("늦은 승인이 취소되지 않음: %s", st)
+	}
+}
+
+func (e *env) chargeOf(t *testing.T, rentalID string) string {
+	t.Helper()
+	var id string
+	if _, err := store.One(context.Background(), e.db, `SELECT prepaid_charge_id FROM rentals WHERE id = $1`, []any{rentalID}, &id); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }

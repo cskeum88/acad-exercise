@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"campusmobility/internal/entry/authmw"
+	"campusmobility/internal/payment"
 	"campusmobility/internal/query"
 	"campusmobility/internal/rental"
 	"campusmobility/internal/user"
@@ -17,6 +18,7 @@ import (
 // API 는 학생용 HTTP API 다.
 type API struct {
 	Rentals  *rental.Module
+	Payments *payment.Module
 	Users    *user.Module
 	Query    *query.Module
 	Sessions *authmw.Manager
@@ -31,6 +33,8 @@ func (a *API) Register(mux *http.ServeMux) {
 	mux.Handle("POST /api/reservations", auth(http.HandlerFunc(a.reserve)))
 	mux.Handle("POST /api/rentals/start", auth(http.HandlerFunc(a.start)))
 	mux.Handle("POST /api/rentals/return", auth(http.HandlerFunc(a.ret)))
+	mux.Handle("POST /api/reports", auth(http.HandlerFunc(a.report)))
+	mux.Handle("POST /api/unpaid/pay", auth(http.HandlerFunc(a.payUnpaid)))
 }
 
 type apiError struct {
@@ -43,6 +47,7 @@ var statusByCode = map[string]int{
 	"NO_RESERVATION": http.StatusConflict, "WRONG_DEVICE": http.StatusBadRequest, "HOLD_EXPIRED": http.StatusConflict,
 	"NOT_IN_USE": http.StatusConflict, "BAD_REQUEST": http.StatusBadRequest,
 	"NO_CONSENT": http.StatusForbidden, "LICENSE_REQUIRED": http.StatusForbidden, "UNPAID": http.StatusForbidden,
+	"NOT_YOUR_DEVICE": http.StatusForbidden, "NO_UNPAID": http.StatusConflict, "PAYMENT_IN_PROGRESS": http.StatusConflict,
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -91,6 +96,7 @@ func (a *API) nearby(w http.ResponseWriter, r *http.Request) {
 type rentalJSON struct {
 	ID             string     `json:"id"`
 	Status         string     `json:"status"`
+	DeviceID       string     `json:"deviceId"`
 	DeviceNumber   string     `json:"deviceNumber"`
 	Kind           string     `json:"kind"`
 	PayDeadline    time.Time  `json:"payDeadline"`
@@ -106,11 +112,18 @@ func (a *API) myRental(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	// TODO(③): 미납 금액 (payment.HasUnpaid 와 금액 조회).
+	unpaid, err := a.Payments.UnpaidAmount(r.Context(), userID(r))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
 	body := map[string]any{"rental": nil, "unpaid": nil}
 	if v != nil {
-		body["rental"] = rentalJSON{v.ID, v.Status, v.DeviceNumber, v.Kind, v.PayDeadline.UTC(),
+		body["rental"] = rentalJSON{v.ID, v.Status, v.DeviceID, v.DeviceNumber, v.Kind, v.PayDeadline.UTC(),
 			utcPtr(v.HoldUntil), utcPtr(v.StartedAt), v.ElapsedMinutes, v.ExpectedExtra}
+	}
+	if unpaid > 0 {
+		body["unpaid"] = map[string]any{"amount": unpaid}
 	}
 	writeJSON(w, http.StatusOK, body)
 }
@@ -156,17 +169,22 @@ func (a *API) reserve(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	co := map[string]any{"kind": res.Checkout.Kind}
-	if res.Checkout.URL != "" {
-		co["url"] = res.Checkout.URL
-	}
-	if res.Checkout.ClientKey != "" {
-		co["clientKey"] = res.Checkout.ClientKey
-	}
 	writeJSON(w, http.StatusCreated, map[string]any{
 		"rentalId": res.RentalID, "orderId": res.Checkout.OrderID, "orderName": res.Checkout.OrderName,
-		"amount": res.Checkout.Amount, "payDeadline": res.PayDeadline.UTC(), "checkout": co,
+		"amount": res.Checkout.Amount, "payDeadline": res.PayDeadline.UTC(), "checkout": checkoutJSON(res.Checkout),
 	})
+}
+
+// checkoutJSON 은 결제창을 여는 값이다: 가짜 결제면 주소, 토스면 클라이언트 키.
+func checkoutJSON(c payment.Checkout) map[string]any {
+	co := map[string]any{"kind": c.Kind}
+	if c.URL != "" {
+		co["url"] = c.URL
+	}
+	if c.ClientKey != "" {
+		co["clientKey"] = c.ClientKey
+	}
+	return co
 }
 
 func (a *API) start(w http.ResponseWriter, r *http.Request) {
@@ -198,5 +216,38 @@ func (a *API) ret(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"minutes": res.Minutes, "extraAmount": res.ExtraAmount})
+	body := map[string]any{"minutes": res.Minutes, "extraAmount": res.ExtraAmount}
+	if res.Checkout != nil {
+		body["orderId"] = res.Checkout.OrderID
+		body["checkout"] = checkoutJSON(*res.Checkout)
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+func (a *API) report(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		DeviceID string `json:"deviceId"`
+		Kind     string `json:"kind"`
+		Memo     string `json:"memo"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	refunded, err := a.Rentals.Report(r.Context(), userID(r), req.DeviceID, req.Kind, req.Memo)
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"refunded": refunded})
+}
+
+func (a *API) payUnpaid(w http.ResponseWriter, r *http.Request) {
+	co, err := a.Payments.PayUnpaid(r.Context(), userID(r))
+	if err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"orderId": co.OrderID, "amount": co.Amount, "checkout": checkoutJSON(co),
+	})
 }

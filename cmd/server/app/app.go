@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -42,6 +43,7 @@ const (
 	reconcileAfter  = 60 * time.Second
 	reviewAfter     = 5 * time.Minute
 	reconcileEvery  = time.Minute
+	expireEvery     = time.Minute // 3분·5분 초과를 1분 안에 처리 (AD-I003)
 	snapshotEvery   = 2 * time.Second
 	sessionLifetime = 12 * time.Hour
 )
@@ -147,7 +149,7 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
 	(&authmw.Login{Provider: authProvider, Users: a.Users, Sessions: sessions}).Register(mux)
-	(&api.API{Rentals: a.Rental, Users: a.Users, Query: a.Query, Sessions: sessions}).Register(mux)
+	(&api.API{Rentals: a.Rental, Payments: a.Payment, Users: a.Users, Query: a.Query, Sessions: sessions}).Register(mux)
 	(&inbound.Payments{Payment: a.Payment}).Register(mux)
 	(&demo.Demo{Auth: fakeAuth, Pay: a.FakePay, Password: cfg.DemoPassword}).Register(mux)
 	// 관리자 API 는 ④-b 에서 붙는다. 그 전에도 /api/admin/ 요청은 모두 감사 경계를 지난다.
@@ -162,6 +164,12 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 
 	a.Jobs = []scheduler.Job{
 		{Name: "결제 대사", Every: reconcileEvery, Run: func(ctx context.Context) error { _, err := a.Payment.Reconcile(ctx); return err }},
+		// 시간 지난 예약을 끝내고(환불은 기록만), 같은 주기에 기록된 환불을 토스에 요청한다 (AD-I003: 1분 안에).
+		{Name: "시간 초과 정리", Every: expireEvery, Run: func(ctx context.Context) error {
+			_, expErr := a.Rental.ExpireOverdue(ctx)
+			_, refErr := a.Payment.ProcessRefunds(ctx)
+			return errors.Join(expErr, refErr)
+		}},
 		{Name: "조회 목록", Every: snapshotEvery, Run: a.Query.Refresh},
 		{Name: "운영 규칙", Every: rules.ReloadInterval, Run: rulesMod.Reload},
 	}

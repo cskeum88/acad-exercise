@@ -1,20 +1,108 @@
+:root {
+  --bg: #f3f5f9;
+  --surface: #fff;
+  --text: #1b2230;
+  --muted: #667085;
+  --line: #e3e7ee;
+  --primary: #2563eb;
+  --primary-dark: #1d4ed8;
+  --kickboard: #7c3aed;
+  --ebike: #059669;
+  --warn-bg: #fff4e0;
+  --warn: #9a5b00;
+  --danger-bg: #fde8e8;
+  --danger: #9b1c1c;
+  --radius: 16px;
+  --shadow: 0 2px 10px rgba(16, 24, 40, 0.08);
+}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: system-ui, sans-serif; background: #f5f6f8; color: #1c1e21; }
-main { max-width: 480px; margin: 0 auto; padding: 16px; }
-h1 { font-size: 1.3rem; }
-h2 { font-size: 1.05rem; margin-top: 24px; }
-button, .btn, input { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #c4c8cf; }
-button, .btn { background: #2563eb; color: #fff; border-color: #2563eb; cursor: pointer; text-decoration: none; display: inline-block; }
-.panel { background: #fff; border-radius: 12px; padding: 14px; margin: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, sans-serif;
+  line-height: 1.45;
+}
+h2 { font-size: 1.02rem; margin: 18px 0 8px; }
+h2 small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+p { margin: 0; }
+small { font-size: 0.85rem; }
+.muted { color: var(--muted); }
+
+/* 상단 바 */
+.topbar { display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+.brand { font-weight: 700; font-size: 1.05rem; }
+.tag { font-size: 0.7rem; font-weight: 700; color: var(--warn); background: var(--warn-bg); border-radius: 999px; padding: 2px 8px; }
+
+/* 버튼 */
+button, .btn, textarea { font: inherit; }
+button, .btn { border-radius: 12px; border: 1px solid var(--line); padding: 10px 14px; cursor: pointer; text-decoration: none; display: inline-block; text-align: center; background: var(--surface); color: var(--text); }
+button.primary, .btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 600; }
+button.primary:hover, .btn.primary:hover { background: var(--primary-dark); }
+button.secondary { background: var(--surface); color: var(--text); }
+button.big, .btn.big { width: 100%; padding: 14px; font-size: 1.05rem; }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+.icon-btn { border: none; background: transparent; font-size: 1.5rem; line-height: 1; padding: 0 6px; color: var(--muted); }
+
+/* 레이아웃: 폰은 지도 위 + 시트 아래, 넓은 화면은 지도 왼쪽 + 패널 오른쪽 */
+.layout { max-width: 1100px; margin: 0 auto; }
+.map-card { padding: 12px 12px 0; }
+.map-box { position: relative; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); background: #eef3ea; display: flex; justify-content: center; }
+svg.campus { display: block; width: min(100%, calc(52vh * 1.2675)); aspect-ratio: 706 / 557; height: auto; cursor: crosshair; }
+.float { position: absolute; top: 12px; left: 12px; box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35); border-radius: 999px; padding: 10px 16px; }
+.map-hint { position: absolute; left: 10px; bottom: 8px; right: 10px; font-size: 0.72rem; color: #475467; background: rgba(255, 255, 255, 0.85); border-radius: 8px; padding: 3px 8px; pointer-events: none; width: fit-content; }
+.sheet { background: var(--surface); margin-top: -14px; position: relative; border-radius: 20px 20px 0 0; padding: 16px 14px 32px; box-shadow: 0 -4px 14px rgba(16, 24, 40, 0.06); display: flex; flex-direction: column; gap: 10px; min-height: 40vh; }
+@media (min-width: 900px) {
+  .layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(340px, 1fr); gap: 16px; padding: 16px; align-items: start; }
+  .map-card { padding: 0; position: sticky; top: 64px; }
+  svg.campus { width: min(100%, calc(80vh * 1.2675)); }
+  .sheet { margin-top: 0; border-radius: var(--radius); box-shadow: var(--shadow); min-height: 0; }
+}
+
+/* 카드 */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.device { font-size: 1.3rem; display: flex; align-items: center; gap: 8px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; }
+.dot.kickboard { background: var(--kickboard); }
+.dot.ebike { background: var(--ebike); }
+.timer-line strong { font-variant-numeric: tabular-nums; font-size: 1.4rem; margin-left: 6px; }
+.chip { font-size: 0.78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: #eef2ff; color: var(--primary); white-space: nowrap; }
+.chip.pending_payment, .chip.confirming { background: var(--warn-bg); color: var(--warn); }
+.chip.reserved { background: #e0f2fe; color: #0369a1; }
+.chip.in_use { background: #dcfce7; color: #166534; }
+.card.result { background: #f0fdf4; border-color: #bbf7d0; }
+
+/* 알림 */
+.banner { background: #e7f0ff; color: #1e40af; padding: 10px 12px; border-radius: 12px; }
+.banner.warn { background: var(--warn-bg); color: var(--warn); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.error { background: var(--danger-bg); color: var(--danger); padding: 10px 12px; border-radius: 12px; }
+
+/* 기기 목록 */
 .list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.list li { background: #fff; border-radius: 12px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; }
-.banner { background: #e7f0ff; padding: 10px 12px; border-radius: 8px; }
-.error { background: #fde8e8; color: #9b1c1c; padding: 10px 12px; border-radius: 8px; }
-.muted { color: #6b7280; }
-.panel .device { font-size: 1.4rem; margin: 0; }
-.panel button { width: 100%; font-size: 1.1rem; padding: 14px; }
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 16px; }
-.dialog { background: #fff; border-radius: 12px; padding: 16px; max-width: 440px; display: flex; flex-direction: column; gap: 10px; }
+.list li { border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; cursor: pointer; background: var(--surface); }
+.list li.on { border-color: #f59e0b; background: #fffbeb; }
+.list .grow { flex: 1; }
+
+/* 지도 글자·애니메이션 */
+.map-label { font-size: 14px; font-weight: 700; fill: #475467; paint-order: stroke; stroke: #fff; stroke-width: 3px; pointer-events: none; }
+.marker { cursor: pointer; }
+.marker-label { font-size: 11px; font-weight: 700; fill: #344054; paint-order: stroke; stroke: #fff; stroke-width: 3px; pointer-events: none; }
+.pulse { animation: pulse 2s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+.pulse-ring { animation: pulse 1.6s ease-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes pulse { 0% { transform: scale(0.35); opacity: 0.45; } 100% { transform: scale(1); opacity: 0; } }
+
+/* 대화상자 */
+.overlay { position: fixed; inset: 0; background: rgba(16, 24, 40, 0.5); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+.dialog { background: var(--surface); border-radius: var(--radius); padding: 18px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 12px 32px rgba(16, 24, 40, 0.25); }
 .dialog h2 { margin: 0; }
-button.secondary { background: #fff; color: #1c1e21; border-color: #c4c8cf; }
-button:disabled { opacity: .5; cursor: not-allowed; }
+.dialog textarea { border: 1px solid var(--line); border-radius: 12px; padding: 10px; resize: vertical; }
+.check { display: flex; gap: 10px; align-items: flex-start; }
+.check input { margin-top: 4px; width: 18px; height: 18px; }
+.choices { display: flex; gap: 8px; flex-wrap: wrap; }
+.choice.on { background: #eef2ff; border-color: var(--primary); color: var(--primary); font-weight: 600; }
+
+/* 로그인 */
+.login { max-width: 480px; margin: 40px auto; padding: 0 16px; }
+.login .card { padding: 24px; gap: 14px; }
+.login h2 { margin: 0; }
