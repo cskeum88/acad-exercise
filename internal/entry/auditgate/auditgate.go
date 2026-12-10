@@ -3,9 +3,12 @@
 //
 // 기록을 남기지 못하면 요청을 처리하지 않는다(기록 누락 0건, AD-S003).
 // 로그인하지 않았거나 관리자가 아닌 요청도 거부 전에 기록한다 (R005 관리자 계정 도용 추적).
+// 관리자 여부는 쿠키가 아니라 요청마다 DB 의 계정 역할로 판정한다. 권한을 뺏으면 다음 요청부터 막힌다.
 package auditgate
 
 import (
+	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -14,22 +17,48 @@ import (
 	"campusmobility/internal/entry/authmw"
 	"campusmobility/internal/port/auth"
 	"campusmobility/internal/port/store"
+	"campusmobility/internal/user"
 )
+
+// Accounts 는 요청한 사람의 현재 역할을 읽는 데 쓴다.
+type Accounts interface {
+	Get(ctx context.Context, userID string) (user.Account, error)
+}
 
 // Gate 는 감사 경계다.
 type Gate struct {
 	Sessions *authmw.Manager
 	Audit    audit.Recorder
 	DB       store.DB
+	Users    Accounts
+}
+
+// currentRole 은 DB 에 저장된 지금 역할이다. 계정이 없으면 빈 역할이다.
+func (g *Gate) currentRole(ctx context.Context, userID string) (auth.Role, error) {
+	a, err := g.Users.Get(ctx, userID)
+	if errors.Is(err, user.ErrNotFound) {
+		return "", nil
+	}
+	return a.Role, err
 }
 
 // Wrap 은 관리자 요청을 기록한 뒤, 관리자일 때만 next 로 넘긴다.
 func (g *Gate) Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s, loggedIn := g.Sessions.Lookup(r)
-		allowed := loggedIn && s.Role == auth.RoleAdmin
+		var role auth.Role
+		if loggedIn {
+			var err error
+			if role, err = g.currentRole(r.Context(), s.UserID); err != nil {
+				slog.Error("관리자 역할 확인 실패", "path", r.URL.Path, "err", err)
+				writeErr(w, http.StatusServiceUnavailable, "UNAVAILABLE", "잠시 후 다시 시도해 주세요")
+				return
+			}
+			s.Role = role
+		}
+		allowed := loggedIn && role == auth.RoleAdmin
 		err := g.Audit.Record(r.Context(), g.DB, audit.Entry{
-			ActorID: s.UserID, ActorRole: string(s.Role), Action: audit.ActionAdminRequest,
+			ActorID: s.UserID, ActorRole: string(role), Action: audit.ActionAdminRequest,
 			Target: r.Method + " " + r.URL.Path, IP: clientIP(r),
 			Detail: map[string]any{"query": r.URL.RawQuery, "allowed": allowed},
 		})

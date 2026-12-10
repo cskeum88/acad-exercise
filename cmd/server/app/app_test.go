@@ -413,8 +413,8 @@ func TestAdminRequestsPassAuditGate(t *testing.T) {
 	if res, b := student.do("GET", "/api/admin/dashboard?x=1", nil); res.StatusCode != http.StatusForbidden || !strings.Contains(b, "FORBIDDEN") {
 		t.Fatalf("학생: %d %s", res.StatusCode, b)
 	}
-	if res, b := admin.do("GET", "/api/admin/dashboard", nil); res.StatusCode != http.StatusNotFound || !strings.Contains(b, "NOT_FOUND") {
-		t.Fatalf("관리자 (기능은 ④-b): %d %s", res.StatusCode, b)
+	if res, b := admin.do("GET", "/api/admin/dashboard", nil); res.StatusCode != http.StatusOK || !strings.Contains(b, `"devices"`) {
+		t.Fatalf("관리자: %d %s", res.StatusCode, b)
 	}
 	if n := count(t, a.DB, `SELECT count(*) FROM access_logs WHERE action = 'admin.request' AND target = 'GET /api/admin/dashboard'`); n != 3 {
 		t.Fatalf("관리자 요청 기록: %d건 (기대 3)", n)

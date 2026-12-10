@@ -1,5 +1,6 @@
 # 개발자 PC 와 시연용 실행 구성 (architecture.md Allocation 뷰: caddy, app, postgres 3개 컨테이너).
-# 외부 연결 없이 돈다: 가짜 로그인·가짜 결제 (APP_MODE=demo).
+# 외부 연결 없이 돈다: 가짜 로그인·가짜 결제 (APP_MODE=demo). 시연용 셔틀 시뮬레이터(shuttle-sim)가 함께 뜬다.
+# 셔틀 끊김 시연: docker compose -f deploy/docker-compose.yml stop shuttle-sim (다시 켜기: start shuttle-sim)
 # 사용: make up / make down. 테스트 DB 만 필요하면 make db-up.
 # make e2e 는 같은 구성을 다른 이름(campusmobility-e2e)과 포트(8443, 5433)로 새로 띄워 돌리고 지운다.
 name: campusmobility
@@ -41,6 +42,8 @@ services:
       RULES_DIR: /rules
       PUBLIC_BASE_URL: https://localhost
       POLL_SECONDS: ${POLL_SECONDS:-5}
+      # 시연용 셔틀 단말 키 (3.6). 실서비스 모드에서는 쓸 수 없고, 단말은 shuttlectl 로 등록한다.
+      DEMO_SHUTTLE_KEY: &demoShuttleKey ${DEMO_SHUTTLE_KEY:-8ce26f6f1d1ad9109fc26af2f35b4dec3aa7f5de4e9ce1bc263759b8e0f68281}
     volumes:
       - ../rules:/rules:ro # 파일이 아니라 폴더를 마운트한다 (3.8)
     depends_on:
@@ -48,8 +51,32 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # 시연용 셔틀 단말. 실제 단말처럼 키를 Authorization 헤더에 넣어 3초마다 위치를 보낸다.
+  # 같은 Compose 네트워크 안이라 Caddy 를 거치지 않고 앱에 바로 보낸다 (실제 단말은 HTTPS 로 Caddy 에 보낸다).
+  shuttle-sim:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    entrypoint: ["/shuttle-sim"]
+    healthcheck:
+      test: ["CMD", "/shuttle-sim", "healthcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+    environment:
+      SHUTTLE_URL: http://app:8080/ingest/shuttles
+      SHUTTLE_KEY: *demoShuttleKey
+      SHUTTLE_EVERY: 3s
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
   caddy:
     image: caddy:2-alpine
+    environment:
+      # 관리자 화면을 열 수 있는 대역. 개발·시연 기본값은 사설망과 루프백 (Docker 가 붙이는 접속지가 사설망이다).
+      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:-127.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 ::1/128 fc00::/7}
     ports:
       - "${HTTPS_PORT:-443}:443"
     volumes:

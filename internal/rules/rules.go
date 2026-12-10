@@ -46,12 +46,18 @@ type License struct {
 	RequiredKinds []string `toml:"required_kinds" json:"requiredKinds"`
 }
 
+// Privacy 는 개인위치정보 규칙이다 (F22, AD-S005).
+type Privacy struct {
+	LocationRetentionDays int `toml:"location_retention_days" json:"locationRetentionDays"` // 반납 위치 보관 기간(일)
+}
+
 // Rules 는 운영 규칙 전체다. 예약할 때 이 값을 대여에 그대로 복사한다.
 type Rules struct {
 	Version int            `toml:"-" json:"version"`
 	Time    Time           `toml:"time" json:"time"`
 	License License        `toml:"license" json:"license"`
 	Fees    map[string]Fee `toml:"fees" json:"fees"`
+	Privacy Privacy        `toml:"privacy" json:"privacy"`
 }
 
 // Current 는 모든 모듈이 현재 규칙을 읽는 약속이다 (implementation-plan.md 3.3).
@@ -81,6 +87,9 @@ var timeLimits = []limit{
 	{"time.payment_timeout_minutes", 1, 10, func(r Rules) int64 { return int64(r.Time.PaymentTimeoutMinutes) }}, // 결제 제한 시간, 1~10
 	{"time.hold_minutes", 1, 30, func(r Rules) int64 { return int64(r.Time.HoldMinutes) }},                      // 예약 유지 시간, 1~30
 }
+
+// retentionLimit 은 privacy.location_retention_days 의 허용 범위다 (1일~5년).
+var retentionLimit = limit{"privacy.location_retention_days", 1, 1825, func(r Rules) int64 { return int64(r.Privacy.LocationRetentionDays) }}
 
 // maxUseUpper 는 max_use_minutes 의 상한이다. 하한은 prepaid_minutes 보다 커야 한다 (3.8).
 const maxUseUpper = 480
@@ -124,6 +133,9 @@ func Parse(content []byte) (Rules, error) {
 		if v := l.get(r); v < l.min || v > l.max {
 			problems = append(problems, fmt.Sprintf("%s = %d, 허용 범위 %d~%d", l.key, v, l.min, l.max))
 		}
+	}
+	if v := retentionLimit.get(r); v < retentionLimit.min || v > retentionLimit.max {
+		problems = append(problems, fmt.Sprintf("%s = %d, 허용 범위 %d~%d일", retentionLimit.key, v, retentionLimit.min, retentionLimit.max))
 	}
 	if v, p := int64(r.Time.MaxUseMinutes), int64(r.Time.PrepaidMinutes); v <= p || v > maxUseUpper {
 		problems = append(problems, fmt.Sprintf("time.max_use_minutes = %d, 허용 범위 prepaid_minutes(%d)보다 크고 %d 이하", v, p, maxUseUpper))

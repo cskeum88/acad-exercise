@@ -25,10 +25,12 @@ lint:
 	@out="$$(gofmt -l $(GO_DIRS))"; if [ -n "$$out" ]; then echo "gofmt 필요:"; echo "$$out"; exit 1; fi
 	go vet $(GO_PKGS)
 
+WEB_APPS := web/student web/admin
+
 typecheck:
-	@[ -d web/student/node_modules ] || npm --prefix web/student ci --no-audit --no-fund
-	@[ -d test/e2e/node_modules ] || npm --prefix test/e2e ci --no-audit --no-fund
+	@for d in $(WEB_APPS) test/e2e; do [ -d $$d/node_modules ] || npm --prefix $$d ci --no-audit --no-fund || exit 1; done
 	npm --prefix web/student run typecheck
+	npm --prefix web/admin run typecheck
 	npm --prefix test/e2e run typecheck
 
 ## 의존 규칙 검사 (implementation-plan.md 5절)
@@ -36,8 +38,9 @@ arch:
 	go run ./tools/archcheck
 
 web:
-	@[ -d web/student/node_modules ] || npm --prefix web/student ci --no-audit --no-fund
+	@for d in $(WEB_APPS); do [ -d $$d/node_modules ] || npm --prefix $$d ci --no-audit --no-fund || exit 1; done
 	npm --prefix web/student run build
+	npm --prefix web/admin run build
 
 build: web
 	go build -o bin/server ./cmd/server
@@ -49,10 +52,12 @@ up:
 down:
 	$(COMPOSE) down
 
-## Walking Skeleton 시나리오를 실제 브라우저(Chrome)로 끝까지 돌린다.
+## Walking Skeleton·관리자·셔틀 시나리오를 실제 브라우저(Chrome)로 끝까지 돌리고, 관리자 접속지 제한을 확인한다.
 ## 시연용 스택(make up)의 데이터와 섞이지 않게, 빈 DB 로 따로 띄워 돌린 뒤 지운다.
 E2E_COMPOSE := HTTPS_PORT=8443 DB_PORT=5433 docker compose -p campusmobility-e2e -f deploy/docker-compose.yml
 e2e:
 	@[ -d test/e2e/node_modules ] || npm --prefix test/e2e ci --no-audit --no-fund
 	$(E2E_COMPOSE) up -d --build --wait
-	E2E_BASE_URL=https://localhost:8443 npm --prefix test/e2e test; status=$$?; $(E2E_COMPOSE) down -v; exit $$status
+	E2E_BASE_URL=https://localhost:8443 npm --prefix test/e2e test; status=$$?; \
+	E2E_BASE_URL=https://localhost:8443 sh test/admin-ip.sh || status=1; \
+	$(E2E_COMPOSE) down -v; exit $$status

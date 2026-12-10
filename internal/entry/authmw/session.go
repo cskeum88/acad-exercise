@@ -80,6 +80,14 @@ func (m *Manager) Issue(w http.ResponseWriter, s Session) {
 
 type ctxKey struct{}
 
+// Clear 는 세션 쿠키를 지운다 (로그아웃).
+// 세션은 서명된 쿠키라 서버에 지울 것이 없다. 쿠키를 들고 간 사람은 만료(12시간)까지 쓸 수 있으므로,
+// 관리자 권한은 감사 경계가 요청마다 DB 에서 다시 확인한다.
+func (m *Manager) Clear(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1,
+		HttpOnly: true, Secure: m.secure, SameSite: http.SameSiteLaxMode})
+}
+
 // FromContext 는 RequireUser 를 지난 요청의 세션을 꺼낸다.
 func FromContext(ctx context.Context) (Session, bool) {
 	s, ok := ctx.Value(ctxKey{}).(Session)

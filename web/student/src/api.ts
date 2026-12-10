@@ -31,12 +31,21 @@ export interface Rules {
   extraUnitMinutes: number
   extraGraceMinutes: number
 }
+export interface Shuttle {
+  routeId: string
+  routeName: string
+  lat: number
+  lng: number
+  nextStop: string
+  etaMinutes: number
+  stale: boolean
+}
 export interface Nearby {
   generatedAt: string
   pollSeconds: number
   rules: Rules
   devices: Device[]
-  shuttles: unknown[]
+  shuttles: Shuttle[]
 }
 export interface Reservation {
   rentalId: string
@@ -98,6 +107,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 export const api = {
+  logout: () => request<void>('POST', '/auth/logout'),
   meRental: () => request<MeRental>('GET', '/api/me/rental'),
   nearby: () => request<Nearby>('GET', '/api/nearby'),
   reserve: (deviceId: string) => request<Reservation>('POST', '/api/reservations', { deviceId }),

@@ -1,11 +1,24 @@
 # HTTPS 종료와 앱 연결. 개발자 PC 에서는 Caddy 가 만든 로컬 인증서를 쓴다.
-# TODO(④): /admin 과 /api/admin/ 을 교내 IP 대역에서만 열기 (R005).
 # TODO(⑤): 전산실 서버에서는 실제 도메인과 인증서로 바꾼다.
+#
+# 관리자 화면(/admin)과 관리자 API(/api/admin/)는 교내 IP 대역에서만 연다 (R005, implementation-plan.md 3.9).
+# 대역은 ADMIN_ALLOWED_CIDRS(공백으로 구분)로 받는다. 그 밖에서 온 요청은 앱에 닿기 전에 403 이다.
 {
 	local_certs
 }
 
 localhost {
 	encode gzip
-	reverse_proxy app:8080
+
+	@adminOutside {
+		path /admin /admin/* /api/admin/*
+		not remote_ip {$ADMIN_ALLOWED_CIDRS:127.0.0.0/8 ::1/128}
+	}
+	handle @adminOutside {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "관리자 화면은 교내 네트워크에서만 열 수 있어요" 403
+	}
+	handle {
+		reverse_proxy app:8080
+	}
 }

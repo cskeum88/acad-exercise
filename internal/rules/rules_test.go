@@ -120,6 +120,11 @@ func TestParseRanges(t *testing.T) {
 		{"면허 모르는 종류", `required_kinds = ["kickboard"]`, `required_kinds = ["scooter"]`, false},
 		{"fees 모르는 종류", "[fees.ebike]", "[fees.scooter]\nprepaid_fee = 1000\nextra_fee = 300\n[fees.ebike]", false},
 		{"모르는 항목", "[license]", "[extra]\nfoo = 1\n[license]", false},
+		{"보관 기간 하한 안", "location_retention_days = 180", "location_retention_days = 1", true},
+		{"보관 기간 하한 밖", "location_retention_days = 180", "location_retention_days = 0", false},
+		{"보관 기간 상한 안", "location_retention_days = 180", "location_retention_days = 1825", true},
+		{"보관 기간 상한 밖", "location_retention_days = 180", "location_retention_days = 1826", false},
+		{"보관 기간 없음", "[privacy]\nlocation_retention_days = 180", "", false},
 		{"형식 오류", "[time]", "[time", false},
 	}
 	for _, tc := range cases {

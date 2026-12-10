@@ -1,5 +1,4 @@
-// Package inbound 는 외부가 시스템을 부르는 입구다. 결제창 리다이렉트와 토스 웹훅을 받는다.
-// TODO(④): 셔틀 위치 수신.
+// Package inbound 는 외부가 시스템을 부르는 입구다. 결제창 리다이렉트, 토스 웹훅, 셔틀 단말 위치를 받는다.
 package inbound
 
 import (

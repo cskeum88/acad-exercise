@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Device, Kind, Rental, ReportKind, ReturnResult, Rules } from './api'
-import { walkMinutes } from './campus'
+import { walkMinutes } from '../../shared/campus'
 
 export const KIND_LABEL: Record<Kind, string> = { kickboard: '킥보드', ebike: '전기자전거' }
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}원`

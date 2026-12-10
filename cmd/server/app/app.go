@@ -15,6 +15,7 @@ import (
 	"campusmobility/internal/adapter/rulefile"
 	"campusmobility/internal/adapter/sysclock"
 	"campusmobility/internal/adapter/toss"
+	"campusmobility/internal/admin"
 	"campusmobility/internal/audit"
 	"campusmobility/internal/entry/api"
 	"campusmobility/internal/entry/auditgate"
@@ -30,6 +31,7 @@ import (
 	"campusmobility/internal/query"
 	"campusmobility/internal/rental"
 	"campusmobility/internal/rules"
+	"campusmobility/internal/shuttle"
 	"campusmobility/internal/user"
 	"campusmobility/migrations"
 	"campusmobility/web"
@@ -46,6 +48,11 @@ const (
 	expireEvery     = time.Minute // 3분·5분 초과를 1분 안에 처리 (AD-I003)
 	snapshotEvery   = 2 * time.Second
 	sessionLifetime = 12 * time.Hour
+	purgeEvery      = time.Minute // 보관 기간이 지난 반납 위치 파기 (F22)
+
+	// 셔틀 (implementation-plan.md 3.4): 30초 동안 위치가 안 오면 "위치 정보 지연", 도착 예상은 분당 250m.
+	shuttleStaleAfter = 30 * time.Second
+	shuttleSpeed      = 250.0
 )
 
 // Overrides 는 테스트가 바꿔 끼우는 부품이다. 비어 있으면 실제 부품을 쓴다.
@@ -64,6 +71,8 @@ type App struct {
 	Payment *payment.Module
 	Rental  *rental.Module
 	Query   *query.Module
+	Shuttle *shuttle.Module
+	Admin   *admin.Module
 	Rules   *rules.Module
 	Users   *user.Module
 	FakePay *fakepay.Gateway // 가짜 결제를 쓸 때만 있다
@@ -132,12 +141,20 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 	a.Payment = payment.New(a.DB, gateway, clk, payCfg)
 	a.Rental = rental.New(a.DB, clk, rental.Deps{Rules: rulesMod, Payment: a.Payment, Eligible: a.Users, Audit: auditMod})
 	a.Payment.SetGate(a.Rental)
-	a.Query = query.New(a.Rental, rulesMod, clk, cfg.PollSeconds)
+	a.Shuttle = shuttle.New(a.DB, clk, shuttle.Config{StaleAfter: shuttleStaleAfter, SpeedMetersPerMin: shuttleSpeed})
+	a.Query = query.New(a.Rental, a.Shuttle, rulesMod, clk, cfg.PollSeconds)
+	a.Admin = admin.New(a.Rental, a.Payment, rulesMod, a.Users, clk, cfg.PublicBaseURL)
 
 	if cfg.Mode != "prod" {
 		if err := a.Rental.EnsureDemoDevices(ctx); err != nil {
 			a.Close()
 			return nil, err
+		}
+		if cfg.DemoShuttleKey != "" {
+			if err := a.Shuttle.EnsureDemo(ctx, cfg.DemoShuttleKey); err != nil {
+				a.Close()
+				return nil, err
+			}
 		}
 	}
 	if err := a.Query.Refresh(ctx); err != nil {
@@ -151,14 +168,13 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 	(&authmw.Login{Provider: authProvider, Users: a.Users, Sessions: sessions}).Register(mux)
 	(&api.API{Rentals: a.Rental, Payments: a.Payment, Users: a.Users, Query: a.Query, Sessions: sessions}).Register(mux)
 	(&inbound.Payments{Payment: a.Payment}).Register(mux)
+	(&inbound.Shuttles{Shuttle: a.Shuttle}).Register(mux)
 	(&demo.Demo{Auth: fakeAuth, Pay: a.FakePay, Password: cfg.DemoPassword}).Register(mux)
-	// 관리자 API 는 ④-b 에서 붙는다. 그 전에도 /api/admin/ 요청은 모두 감사 경계를 지난다.
-	gate := &auditgate.Gate{Sessions: sessions, Audit: auditMod, DB: a.DB}
-	mux.Handle("/api/admin/", gate.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"code":"NOT_FOUND","message":"아직 없는 관리자 기능이에요"}`))
-	})))
+	// 관리자 API 는 모두 감사 경계를 지난다: 기록 → 관리자 확인(DB 역할) → 관리 모듈.
+	gate := &auditgate.Gate{Sessions: sessions, Audit: auditMod, DB: a.DB, Users: a.Users}
+	mux.Handle("/api/admin/", gate.Wrap(auditgate.AdminRoutes(a.Admin)))
+	mux.Handle("/admin/", adminApp())
+	mux.Handle("GET /admin", http.RedirectHandler("/admin/", http.StatusMovedPermanently))
 	mux.Handle("/", studentApp())
 	a.Handler = mux
 
@@ -171,6 +187,13 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 			return errors.Join(expErr, refErr)
 		}},
 		{Name: "조회 목록", Every: snapshotEvery, Run: a.Query.Refresh},
+		{Name: "위치정보 파기", Every: purgeEvery, Run: func(ctx context.Context) error {
+			n, err := a.Rental.PurgeLocations(ctx)
+			if n > 0 {
+				slog.Info("보관 기간이 지난 반납 위치를 파기함", "count", n)
+			}
+			return err
+		}},
 		{Name: "운영 규칙", Every: rules.ReloadInterval, Run: rulesMod.Reload},
 	}
 	return a, nil
@@ -188,11 +211,21 @@ func (a *App) Close() {
 
 // studentApp 은 빌드된 학생 화면을 보여 준다. 없는 경로는 index.html 로 보낸다(화면 안에서 처리, 예: QR 주소 /d/K0001).
 func studentApp() http.Handler {
-	dist, err := fs.Sub(web.Student, "student/dist/app")
+	return spa(web.Student, "student/dist/app", "/", "학생")
+}
+
+// adminApp 은 빌드된 관리자 화면을 /admin/ 에서 보여 준다. 화면은 공개 파일이고, 데이터는 감사 경계를 지난 API 로만 받는다.
+func adminApp() http.Handler {
+	return spa(web.Admin, "admin/dist/app", "/admin/", "관리자")
+}
+
+// spa 는 한 화면 앱을 prefix 아래에서 보여 준다.
+func spa(fsys fs.FS, dir, prefix, name string) http.Handler {
+	dist, err := fs.Sub(fsys, dir)
 	if err != nil {
 		panic(err)
 	}
-	files := http.FileServerFS(dist)
+	files := http.StripPrefix(strings.TrimSuffix(prefix, "/"), http.FileServerFS(dist))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// API 와 시연용 화면 주소는 화면으로 넘기지 않는다. 꺼진 대역의 시연용 화면은 404 다.
 		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/demo/") {
@@ -201,14 +234,13 @@ func studentApp() http.Handler {
 		}
 		index, err := fs.ReadFile(dist, "index.html")
 		if err != nil {
-			slog.Warn("학생 화면이 빌드되지 않음")
-			http.Error(w, "화면이 빌드되지 않았습니다. make web 을 실행한 뒤 서버를 다시 빌드하세요.", http.StatusServiceUnavailable)
+			slog.Warn(name + " 화면이 빌드되지 않음")
+			http.Error(w, name+" 화면이 빌드되지 않았습니다. make web 을 실행한 뒤 서버를 다시 빌드하세요.", http.StatusServiceUnavailable)
 			return
 		}
-		p := strings.TrimPrefix(r.URL.Path, "/")
+		p := strings.TrimPrefix(r.URL.Path, prefix)
 		if p != "" && p != "index.html" {
-			if f, err := dist.Open(p); err == nil {
-				_ = f.Close()
+			if st, err := fs.Stat(dist, p); err == nil && !st.IsDir() {
 				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 				files.ServeHTTP(w, r)
 				return

@@ -322,6 +322,12 @@ type Service interface {
     HasUnpaid(ctx context.Context, userID string) (bool, error)
 }
 
+// internal/payment — 관리가 부르는 구체 메서드 (④-b)
+//   NeedsReview(ctx) (ReviewList, error)                   // "확인 필요" 결제 시도와 환불
+//   ResolveAttempt(ctx, attemptID, approved bool) error     // 토스 관리 화면에서 확인한 결과를 반영. 승인이면 늦은 승인처럼 환불, 실패면 실패
+//   ResolveRefund(ctx, refundID, done bool) error           // 토스에서 환불됨을 확인 → 완료, 아니면 다시 요청
+//   Totals(ctx, dayStart) (Totals, error)                    // 대시보드: 오늘 결제·환불 금액, 미납
+
 // internal/payment — 진입점과 스케줄러가 부르는 구체 메서드 (모듈 사이 약속이 아니다)
 //   ConfirmRedirect(ctx, orderID, paymentKey, amount) (Result, error) // /payments/success. done | pending | failed
 //   FailRedirect(ctx, orderID, code) error                             // /payments/fail
@@ -357,6 +363,18 @@ type Availability interface {
 // internal/shuttle — 조회가 2초마다 부른다
 type Positions interface {
     Latest(ctx context.Context) ([]ShuttleView, error) // 노선, 위치, 다음 정류장, 도착 예상, 끊김 여부
+}
+
+// internal/rental — 관리가 부른다 (④-b). 기기 운영 상태와 위치는 이 약속으로만 바뀐다 (의존 규칙 4)
+type Admin interface {
+    Devices(ctx context.Context) ([]AdminDevice, error)                           // 모든 기기, 운영 상태, 진행 중인 대여, 처리 안 된 신고
+    RegisterDevice(ctx context.Context, kind string, lat, lng float64) (DeviceView, error) // 번호를 새로 발급한다 (F15, F32)
+    SetLocation(ctx context.Context, deviceID string, lat, lng float64) error   // F32
+    SetStatus(ctx context.Context, deviceID, status string) error                // F16. 진행 중인 대여가 있으면 숨기지 않는다
+    Overdue(ctx context.Context) ([]OverdueRental, error)                         // 예약 당시 최대 이용 시간을 넘긴 이용 (F33)
+    ForceEnd(ctx context.Context, rentalID string, lat, lng float64) (ReturnResult, error) // 강제 종료, 추가 요금은 미납으로 남긴다
+    Affected(ctx context.Context, from, to time.Time) ([]AffectedRental, error)  // 시간대에 진행 중이던 대여 (F20 산출)
+    Counts(ctx context.Context, dayStart time.Time) (Counts, error)               // 대시보드 (F18)
 }
 
 // internal/rules — 모든 모듈이 부른다. 메모리 값을 돌려주므로 빠르다
@@ -429,6 +447,7 @@ CREATE UNIQUE INDEX rentals_one_active_per_user ON rentals (user_id)
 - 자기가 "확정" 또는 "이용 중"인 기기만 신고할 수 있다(`NOT_YOUR_DEVICE`). 종류는 `broken`, `missing`, `battery`다.
 - 신고하면 기기 운영 상태를 `reported`로 바꿔 목록에서 숨긴다.
 - "확정"이면 대여를 `cancelled`로 끝내고 선결제 환불을 요청한다(`refunded` true). "이용 중"이면 이용을 이어 가고, 반납하면 기기는 숨긴 채로 남는다.
+- 관리자가 기기를 `active`로 돌리면(복귀) 남은 신고에 처리 시각(`resolved_at`)을 적는다. 관리자 기기 목록의 `reports`는 처리 시각이 없는 신고다.
 
 **승인 알림 다시 보내기** (대사 완성, AD-I002). 2026-12-10 추가 (사용자 승인).
 
@@ -452,6 +471,15 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 
 주문번호는 결제 시도를 기록할 때 먼저 만든다. 멱등키는 결제 시도 ID(승인)와 환불 요청 ID(취소)를 쓴다.
 
+**셔틀** (④-a): `shuttle_routes`(노선), `shuttle_stops`(노선별 순서, 이름, 위치), `shuttle_devices`(단말, 노선, 키 해시), `shuttle_positions`(단말별 최신 위치 한 줄, 보낸 시각, 받은 시각). 노선과 정류장은 개발자가 미리 넣는다. 시연 모드에서는 가상 캠퍼스의 "캠퍼스 순환" 노선(R1: 정문 → 체육관 → 중앙도서관 → 기숙사 → 공학관 → 학생회관 → 주차장 → 정문, 한 바퀴 약 1.4km, 길 위의 좌표)과 단말 하나를 넣는다.
+
+- 도착 예상: 마지막 위치를 노선(정류장을 순서대로 이은 선)에 투영해 다음 정류장을 정하고, 남은 노선 거리를 평균 속도로 나눈다. 평균 속도는 설계 상수 분당 250m(약 시속 15km)다.
+- 끊김: 마지막으로 받은 지 30초가 지나면 `stale`이다(설계 상수, 단말 전송 주기 3~10초 기준). 조회 목록을 만들 때마다(2초) 판정한다.
+- 늦게 도착한 옛 위치(보낸 시각이 저장된 것보다 이른 것)는 최신 위치를 덮지 않는다. 단말 시계가 비었거나 1분 넘게 앞서면 받은 시각을 보낸 시각으로 쓴다.
+- 셔틀을 읽지 못해도 조회 목록의 기기 부분은 새로 만들고, 셔틀은 이전 값을 둔다(오래되면 화면에 지연으로 보인다).
+
+**위치정보 파기** (F22): 1분 정리 작업이 보관 기간(운영 규칙 `privacy.location_retention_days`)이 지난 `return_locations`를 지운다.
+
 **그 밖의 테이블**: `users`(계정, 위치 동의, 면허 확인 기록), `devices`, `rule_versions`(마지막 정상 규칙과 반영 시각), `access_logs`(접근 기록), `return_locations`(반납 위치, 보관 기간이 지나면 파기), `refunds`(환불 요청), `device_reports`(고장 신고), `shuttle_devices`(단말과 키 해시), `shuttle_routes`, `shuttle_stops`, `shuttle_positions`.
 
 ### 3.5 HTTP API
@@ -468,7 +496,8 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 
 | 기능 | 요청 | 보내는 값 | 받는 값 | 실패 코드 |
 |---|---|---|---|---|
-| 로그인 시작 | GET `/auth/login` | — | SSO 또는 가짜 로그인 화면으로 이동 | — |
+| 로그인 시작 | GET `/auth/login` | — | SSO 또는 가짜 로그인 화면으로 이동. 로그인하면 관리자는 `/admin/`, 학생은 `/`로 돌아온다 | — |
+| 로그아웃 | POST `/auth/logout` | — | 204. 세션 쿠키를 지운다 | — |
 | 주변 기기·셔틀 (폴링) | GET `/api/nearby` | — | `generatedAt`, `pollSeconds`, `rules`(prepaidMinutes, extraUnitMinutes, extraGraceMinutes: 현재 운영 규칙의 시간 값, 기기 상세 표시용), `devices`(id, number, kind, lat, lng, prepaidFee, extraFee), `shuttles`(routeId, routeName, lat, lng, nextStop, etaMinutes, stale) | — |
 | 위치 동의, 면허 확인 | POST `/api/me/consents` | `location`, `license` (true) | 204 | — |
 | 예약 | POST `/api/reservations` | `deviceId` | `rentalId`, `orderId`, `orderName`, `amount`, `payDeadline`, `checkout`(kind: `toss` 또는 `demo`, clientKey 또는 url) | `DEVICE_TAKEN`, `ALREADY_ACTIVE`, `DEVICE_UNAVAILABLE`, `UNPAID`, `NO_CONSENT`, `LICENSE_REQUIRED` |
@@ -479,6 +508,8 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 | 미납 결제 시작 | POST `/api/unpaid/pay` | — | `orderId`, `amount`, `checkout` | `NO_UNPAID`, `PAYMENT_IN_PROGRESS` |
 
 2026-12-10 추가 (사용자 승인): `/api/nearby`의 `rules`, `/api/me/rental`의 `rental.deviceId`. 기존 필드는 그대로다.
+
+2026-12-10 추가 (사용자 승인): 로그아웃(`POST /auth/logout`), 로그인 뒤 관리자는 `/admin/`으로 이동, 확인 필요 환불 처리(`POST /api/admin/refunds/{refundId}/resolve`).
 
 폴링 간격은 서버가 `pollSeconds`로 알려 준다. 기본 5초이고 7초까지 바꿀 수 있다. 화면은 보이는 동안에만 폴링한다.
 
@@ -494,7 +525,7 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 
 **관리자 화면 → 시스템** (`/api/admin/` 아래. 교내 IP에서만 열리고 모든 요청이 감사 경계를 지난다)
 
-감사 경계는 요청을 처리하기 전에 기록부터 남긴다. 로그인하지 않았거나 관리자가 아닌 요청도 거부하기 전에 기록한다. 로그인하지 않았으면 401 `UNAUTHENTICATED`, 관리자가 아니면 403 `FORBIDDEN`이다. 기록을 남기지 못하면 503 `AUDIT_UNAVAILABLE`로 거부한다(기록 누락 0건).
+감사 경계는 요청을 처리하기 전에 기록부터 남긴다. 로그인하지 않았거나 관리자가 아닌 요청도 거부하기 전에 기록한다. 로그인하지 않았으면 401 `UNAUTHENTICATED`, 관리자가 아니면 403 `FORBIDDEN`이다. 기록을 남기지 못하면 503 `AUDIT_UNAVAILABLE`로 거부한다(기록 누락 0건). 관리자 여부는 쿠키가 아니라 요청마다 DB의 계정 역할로 확인한다(권한을 빼면 바로 막힌다).
 
 | 기능 | 요청 | 피처 |
 |---|---|---|
@@ -505,7 +536,27 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 | 시간 넘긴 이용, 강제 종료 | GET `/api/admin/rentals/overdue`, POST `/api/admin/rentals/{id}/force-end` | F33 |
 | 확인 필요 결제 | GET `/api/admin/payments/needs-review`, POST `/api/admin/payments/{attemptId}/resolve` | F19 |
 | 현재 규칙 | GET `/api/admin/rules` (현재 값, 마지막 반영 시각, 파일 오류) | F35 |
+| 확인 필요 환불 처리 | POST `/api/admin/refunds/{refundId}/resolve` | F19 |
 | 영향받은 학생 산출 | GET `/api/admin/incidents/affected?from=&to=` (화면은 Phase 2) | F20 |
+
+관리자 화면은 `/admin/`에서 열린다(학생 화면과 다른 앱). 관리자 API의 주고받는 값 (④-b, 2026-12-10):
+
+| 요청 | 보내는 값 | 받는 값 | 실패 코드 |
+|---|---|---|---|
+| GET `dashboard` | — | `generatedAt`, `devices`(total, available, reserved, inUse, hidden), `today`(rentals, paidAmount, refundedAmount), `unpaid`(count, amount), `needsReview`(attempts, refunds), `overdue` | — |
+| GET `devices` | — | `devices`: id, number, kind, opsStatus, lat, lng, `rental`(null 또는 id, status, userName, startedAt), `reports`(kind, memo, createdAt: 아직 복귀 안 한 신고) | — |
+| POST `devices` | `kind`, `lat`, `lng` | 201. id, number, kind, `qrUrl` | `BAD_REQUEST` |
+| PUT `devices/{id}/location` | `lat`, `lng` | 204 | `DEVICE_NOT_FOUND`, `BAD_REQUEST` |
+| PUT `devices/{id}/status` | `status`(active, needs_check, repair, charging) | 204. `active`로 바꾸면 신고된 기기의 복귀다 | `DEVICE_NOT_FOUND`, `DEVICE_BUSY`(진행 중인 대여가 있어 숨길 수 없음), `BAD_REQUEST` |
+| GET `rentals/overdue` | — | `rentals`: id, deviceId, deviceNumber, kind, userName, subjectId, startedAt, minutes, maxMinutes, expectedExtra | — |
+| POST `rentals/{id}/force-end` | `lat`, `lng`(기기를 둔 곳) | `minutes`, `extraAmount`(미납으로 남음) | `NOT_IN_USE` |
+| GET `payments/needs-review` | — | `attempts`: id, orderId, kind, amount, userName, requestedAt. `refunds`: id, orderId, amount, reason, lastError, createdAt, userName | — |
+| POST `payments/{attemptId}/resolve` | `result`(approved, failed) | 204 | `NOT_NEEDS_REVIEW` |
+| POST `refunds/{refundId}/resolve` | `result`(done: 토스에서 환불됨을 확인, retry: 다시 요청) | 204 | `NOT_NEEDS_REVIEW` |
+| GET `rules` | — | `version`, `appliedAt`, `lastError`, `lastErrorAt`, `time`, `license`, `fees`, `privacy` | — |
+| GET `incidents/affected?from=&to=` | RFC 3339 시각 | `students`: userId, subjectId, name, `rentals`(id, deviceNumber, status, createdAt, endedAt) | `BAD_REQUEST` |
+
+경로는 모두 `/api/admin/` 아래다. "오늘"은 한국 시간 0시부터다.
 
 **시연용 화면** (개발·시연 모드에서만 열림): `/demo/login`(테스트 계정 선택 + 시연 비밀번호), `/demo/pay`(성공·실패·응답 없음·인증만 됨 선택 후 `/payments/success` 또는 `/payments/fail`로 이동).
 
@@ -519,6 +570,8 @@ Stage 4에서 Stage 5로 넘긴 결정이다.
 - 단말마다 키를 하나 발급한다. 개발자가 단말을 등록할 때 키를 만들고, 서버에는 해시만 저장한다.
 - 단말은 HTTPS로 보내고, 키를 `Authorization` 헤더에 담는다. 등록되지 않았거나 키가 틀리면 401로 거부하고 기록한다.
 - 시뮬레이터도 같은 방식으로 자기 키를 쓴다. 그래서 실제 단말로 바꿔도 서버 코드는 바뀌지 않는다.
+- 키는 무작위 32바이트(16진수 64자)이고, 서버는 SHA-256 해시만 저장한다. 단말 등록은 `go run ./cmd/shuttlectl register --route R1 --name 1호차`로 하고, 키는 이때 한 번만 보여 준다.
+- 시연 모드에서는 `DEMO_SHUTTLE_KEY`(Compose 기본값 있음)로 시연용 단말을 넣고, 시뮬레이터(`cmd/shuttle-sim`, Compose의 `shuttle-sim` 서비스)가 같은 키로 3초마다 위치를 보낸다. `docker compose stop shuttle-sim`으로 끊김을 시연한다. 시뮬레이터는 같은 Compose 네트워크 안에서 앱에 바로 보낸다(실제 단말은 HTTPS로 Caddy에 보낸다). 실서비스 모드에서 `DEMO_SHUTTLE_KEY`가 있으면 서버가 시작하지 않는다.
 - A4를 확인해 보니 단말 업체 서버가 대신 보내는 구조라면, 업체 서버에 키 하나를 주는 것으로 이 절만 바꾼다. 업체 서버에서 우리가 가져와야 하는 구조라면 A4가 깨진 것이므로 설계 변경 절차(Evolution)를 밟는다.
 
 ### 3.7 QR 코드와 기기 번호
@@ -550,7 +603,12 @@ extra_fee = 500      # 추가 요금 단위당, 100~2000원 (임시값)
 [fees.ebike]
 prepaid_fee = 1000   # 임시값
 extra_fee = 300      # 임시값
+
+[privacy]
+location_retention_days = 180  # 반납 위치 보관 기간, 1~1825일 (잠정 6개월, A10과 함께 확인)
 ```
+
+2026-12-10 추가 (사용자 승인): `[privacy]`. 보관 기간도 시간 값이므로 코드에 적지 않고 이 파일에서 읽는다.
 
 - 서버는 30초마다 파일을 다시 읽는다. 통과하면 DB(`rule_versions`)에 저장한 다음 적용한다(원칙 11).
 - 파일은 `rules/` 폴더째 컨테이너에 마운트한다. 편집기가 파일을 새로 만들어 바꿔치기해도 변경을 놓치지 않기 위해서다.
@@ -573,7 +631,7 @@ extra_fee = 300      # 임시값
 
 Docker Compose에만 쓰는 값: `HTTPS_PORT`(기본 443), `DB_PORT`(기본 5432). `make e2e`는 이 둘을 8443, 5433으로 바꿔 시연용 스택과 따로 빈 DB로 돌리고 끝나면 지운다.
 
-교내 IP 대역은 Caddyfile에 적고, Caddy가 `/admin`과 `/api/admin/` 요청을 막는다. 시계 대역은 테스트에서만 쓰고 실행 설정에는 없다.
+교내 IP 대역은 `ADMIN_ALLOWED_CIDRS`(공백으로 구분, 개발·시연 기본값은 사설망과 루프백)로 Caddy에 넘기고, Caddy가 그 밖에서 온 `/admin`과 `/api/admin/` 요청을 403으로 막는다. `DEMO_SHUTTLE_KEY`는 시연용 셔틀 단말 키다(3.6). 시계 대역은 테스트에서만 쓰고 실행 설정에는 없다.
 
 ## 4. 테스트 작성 원칙
 

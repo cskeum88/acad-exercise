@@ -21,3 +21,6 @@ extra_fee = 500      # 추가 요금 단위당, 100~2000원 (임시값)
 [fees.ebike]
 prepaid_fee = 1000   # 임시값
 extra_fee = 300      # 임시값
+
+[privacy]
+location_retention_days = 180  # 반납 위치 보관 기간, 1~1825일 (잠정 6개월, A10과 함께 확인)

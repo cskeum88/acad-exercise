@@ -18,10 +18,17 @@ type Login struct {
 	Sessions *Manager
 }
 
-// Register 는 /auth/login 과 /auth/callback 을 등록한다.
+// Register 는 /auth/login, /auth/callback, /auth/logout 을 등록한다.
 func (l *Login) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /auth/login", l.start)
 	mux.HandleFunc("GET /auth/callback", l.callback)
+	mux.HandleFunc("POST /auth/logout", l.logout)
+}
+
+// logout 은 세션 쿠키를 지운다. 로그인하지 않았어도 204 다.
+func (l *Login) logout(w http.ResponseWriter, r *http.Request) {
+	l.Sessions.Clear(w)
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (l *Login) start(w http.ResponseWriter, r *http.Request) {
@@ -57,5 +64,10 @@ func (l *Login) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	l.Sessions.Issue(w, Session{UserID: acct.ID, Role: acct.Role})
-	http.Redirect(w, r, "/", http.StatusFound)
+	// 관리자는 관리자 화면으로, 학생은 학생 화면으로 보낸다.
+	home := "/"
+	if acct.Role == auth.RoleAdmin {
+		home = "/admin/"
+	}
+	http.Redirect(w, r, home, http.StatusFound)
 }

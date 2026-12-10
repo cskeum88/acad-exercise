@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
-import type { Checkout, Device, MeRental, ReportKind, Rules, ReturnResult } from './api'
-import CampusMap, { KindIcon } from './CampusMap'
-import { DEFAULT_POS, RADIUS_M, distanceM } from './campus'
-import type { LatLng } from './campus'
+import type { Checkout, Device, MeRental, ReportKind, Rules, ReturnResult, Shuttle } from './api'
+import CampusMap from './CampusMap'
+import { BusIcon, KindIcon } from '../../shared/BaseMap'
+import { DEFAULT_POS, RADIUS_M, distanceM } from '../../shared/campus'
+import type { LatLng } from '../../shared/campus'
 import { DeviceDetail, KIND_LABEL, RentalPanel, ReportDialog, ReturnCard, won } from './Panel'
 import { requestTossPayment } from './toss'
 
@@ -55,6 +56,7 @@ export default function App() {
   const [loggedOut, setLoggedOut] = useState(false)
   const [devices, setDevices] = useState<Device[]>([])
   const [rules, setRules] = useState<Rules | null>(null)
+  const [shuttles, setShuttles] = useState<Shuttle[]>([])
   const [pollSeconds, setPollSeconds] = useState(5)
   const [error, setError] = useState('')
   const [banner, setBanner] = useState('')
@@ -96,6 +98,7 @@ export default function App() {
       const n = await api.nearby()
       setDevices(n.devices)
       setRules(n.rules)
+      setShuttles(n.shuttles ?? [])
       setPollSeconds(n.pollSeconds)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setLoggedOut(true)
@@ -252,6 +255,23 @@ export default function App() {
     }
   }
 
+  // 로그아웃: 서버가 세션 쿠키를 지운다. 화면은 상태를 비우고 로그인 화면을 보여 준다.
+  const logout = async () => {
+    try {
+      await api.logout()
+    } catch (e) {
+      return fail(e)
+    }
+    lastStatus.current = undefined
+    setMe(null)
+    setDevices([])
+    setShuttles([])
+    setReturned(null)
+    setBanner('')
+    setError('')
+    setLoggedOut(true)
+  }
+
   const select = (id: string) => {
     setSelectedId(id)
     setShowLine(false)
@@ -287,7 +307,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <TopBar />
+      <TopBar onLogout={() => void logout()} />
       <div className="layout">
         <section className="map-card">
           <div className="map-box">
@@ -299,6 +319,7 @@ export default function App() {
               inRange={inRange}
               reserved={reservedMark}
               riding={status === 'in_use' ? me!.rental!.kind : null}
+              shuttles={shuttles}
               onSelect={select}
               onMove={(p) => {
                 setPos({ ...p, source: 'map' })
@@ -347,6 +368,29 @@ export default function App() {
                 setShowLine(false)
               }}
             />
+          )}
+          {shuttles.length > 0 && (
+            <>
+              <h2>셔틀</h2>
+              <ul className="list shuttles" data-testid="shuttle-list">
+                {shuttles.map((sh) => (
+                  <li key={sh.routeId} data-testid={`shuttle-item-${sh.routeId}`}>
+                    <svg width="34" height="34" viewBox="-17 -17 34 34" aria-hidden>
+                      <BusIcon size={30} />
+                    </svg>
+                    <span className="grow">
+                      <strong>{sh.routeName}</strong> · 다음 정류장 {sh.nextStop} · 약 {sh.etaMinutes}분
+                      {sh.stale && (
+                        <>
+                          <br />
+                          <small className="stale" data-testid="shuttle-stale">위치 정보 지연</small>
+                        </>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
           <h2>내 주변 기기 <small>반경 {RADIUS_M}m</small></h2>
           {active && (
@@ -437,11 +481,16 @@ export default function App() {
   )
 }
 
-function TopBar() {
+function TopBar({ onLogout }: { onLogout?: () => void }) {
   return (
     <header className="topbar">
       <span className="brand">캠퍼스 이동수단</span>
       <span className="tag">시연</span>
+      {onLogout && (
+        <button className="secondary logout" data-testid="logout-button" onClick={onLogout}>
+          로그아웃
+        </button>
+      )}
     </header>
   )
 }

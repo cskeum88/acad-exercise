@@ -1,6 +1,6 @@
 // Package query 는 조회 모듈이다. 주변 조회(/api/nearby)와 폴링은 이 모듈의 메모리 목록에서만 응답하고,
 // 요청 처리 중에는 DB 나 외부를 부르지 않는다 (원칙 4, AD-P001).
-// 목록은 2초마다 대여(와 ④ 단계부터 셔틀)를 읽어 새로 만든다.
+// 목록은 2초마다 대여와 셔틀을 읽어 새로 만든다.
 package query
 
 import (
@@ -8,9 +8,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"log/slog"
+
 	"campusmobility/internal/port/clock"
 	"campusmobility/internal/rental"
 	"campusmobility/internal/rules"
+	"campusmobility/internal/shuttle"
 )
 
 // Device 는 학생 화면에 보여 줄 이용 가능한 기기다.
@@ -24,7 +27,7 @@ type Device struct {
 	ExtraFee   int64   `json:"extraFee"`
 }
 
-// Shuttle 은 셔틀 위치다. TODO(④): shuttle.Positions 연결.
+// Shuttle 은 셔틀 위치와 다음 정류장 도착 예상이다. stale 이면 화면은 "위치 정보 지연"을 보인다 (F24).
 type Shuttle struct {
 	RouteID    string  `json:"routeId"`
 	RouteName  string  `json:"routeName"`
@@ -58,6 +61,7 @@ func ruleTimes(r rules.Rules) RuleTimes {
 // Module 은 조회 모듈이다.
 type Module struct {
 	devices     rental.Availability
+	shuttles    shuttle.Positions
 	rules       rules.Current
 	clock       clock.Clock
 	pollSeconds int
@@ -65,8 +69,8 @@ type Module struct {
 }
 
 // New 는 조회 모듈을 만든다. 첫 Refresh 전에는 빈 목록을 돌려준다.
-func New(devices rental.Availability, r rules.Current, c clock.Clock, pollSeconds int) *Module {
-	m := &Module{devices: devices, rules: r, clock: c, pollSeconds: pollSeconds}
+func New(devices rental.Availability, shuttles shuttle.Positions, r rules.Current, c clock.Clock, pollSeconds int) *Module {
+	m := &Module{devices: devices, shuttles: shuttles, rules: r, clock: c, pollSeconds: pollSeconds}
 	m.cur.Store(&Snapshot{GeneratedAt: c.Now(), PollSeconds: pollSeconds, Rules: ruleTimes(r.Get()), Devices: []Device{}, Shuttles: []Shuttle{}})
 	return m
 }
@@ -85,7 +89,18 @@ func (m *Module) Refresh(ctx context.Context) error {
 		devices = append(devices, Device{ID: d.ID, Number: d.Number, Kind: d.Kind, Lat: d.Lat, Lng: d.Lng,
 			PrepaidFee: f.PrepaidFee, ExtraFee: f.ExtraFee})
 	}
-	m.cur.Store(&Snapshot{GeneratedAt: m.clock.Now(), PollSeconds: m.pollSeconds, Rules: ruleTimes(r), Devices: devices, Shuttles: []Shuttle{}})
+	// 셔틀을 읽지 못해도 기기 목록은 새로 만든다. 셔틀은 이전 값을 두고, 오래되면 화면이 지연으로 보인다.
+	shuttles := m.cur.Load().Shuttles
+	if views, err := m.shuttles.Latest(ctx); err != nil {
+		slog.Warn("셔틀 위치를 읽지 못해 이전 값을 둠", "err", err)
+	} else {
+		shuttles = make([]Shuttle, 0, len(views))
+		for _, v := range views {
+			shuttles = append(shuttles, Shuttle{RouteID: v.RouteID, RouteName: v.RouteName, Lat: v.Lat, Lng: v.Lng,
+				NextStop: v.NextStop, EtaMinutes: v.EtaMinutes, Stale: v.Stale})
+		}
+	}
+	m.cur.Store(&Snapshot{GeneratedAt: m.clock.Now(), PollSeconds: m.pollSeconds, Rules: ruleTimes(r), Devices: devices, Shuttles: shuttles})
 	return nil
 }
 

@@ -20,6 +20,7 @@ type Config struct {
 	TossClientKey  string
 	TossSecretKey  string
 	PublicBaseURL  string
+	DemoShuttleKey string // 시연용 셔틀 단말 키 (개발·시연 모드에서만)
 	PollSeconds    int
 	SessionSecret  []byte
 	HTTPAddr       string
@@ -32,6 +33,7 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 		DemoPassword: getenv("DEMO_PASSWORD"), DatabaseURL: getenv("DATABASE_URL"), RulesDir: getenv("RULES_DIR"),
 		TossClientKey: getenv("TOSS_CLIENT_KEY"), TossSecretKey: getenv("TOSS_SECRET_KEY"),
 		PublicBaseURL: getenv("PUBLIC_BASE_URL"), SessionSecret: []byte(getenv("SESSION_SECRET")), HTTPAddr: getenv("HTTP_ADDR"),
+		DemoShuttleKey: getenv("DEMO_SHUTTLE_KEY"),
 	}
 	if c.Mode == "" {
 		c.Mode = "dev"
@@ -75,6 +77,9 @@ func (c Config) Validate() error {
 	}
 	if c.Mode == "prod" && (c.AuthAdapter == "fake" || c.PaymentAdapter == "fake") {
 		return errors.New("실서비스 모드(APP_MODE=prod)에서는 대역 어댑터(가짜 로그인·가짜 결제)를 켤 수 없습니다")
+	}
+	if c.Mode == "prod" && c.DemoShuttleKey != "" {
+		return errors.New("실서비스 모드(APP_MODE=prod)에서는 시연용 셔틀 단말(DEMO_SHUTTLE_KEY)을 쓸 수 없습니다. 단말은 shuttlectl 로 등록하세요")
 	}
 	switch c.AuthAdapter {
 	case "fake":

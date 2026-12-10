@@ -1,8 +1,8 @@
 .git
 **/node_modules
 **/.DS_Store
-web/student/dist/app
-web/student/tsconfig.tsbuildinfo
+web/*/dist/app
+web/*/tsconfig.tsbuildinfo
 test
 docs
 bin
