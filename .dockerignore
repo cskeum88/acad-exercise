@@ -1,0 +1,9 @@
+.git
+**/node_modules
+**/.DS_Store
+web/student/dist/app
+web/student/tsconfig.tsbuildinfo
+test
+docs
+bin
+cover.out

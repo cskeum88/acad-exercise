@@ -1,0 +1,61 @@
+# 개발자 PC 와 시연용 실행 구성 (architecture.md Allocation 뷰: caddy, app, postgres 3개 컨테이너).
+# 외부 연결 없이 돈다: 가짜 로그인·가짜 결제 (APP_MODE=demo).
+# 사용: make up / make down. 테스트 DB 만 필요하면 make db-up.
+# make e2e 는 같은 구성을 다른 이름(campusmobility-e2e)과 포트(8443, 5433)로 새로 띄워 돌리고 지운다.
+name: campusmobility
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: campus
+      POSTGRES_PASSWORD: campus
+      POSTGRES_DB: campus
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432" # Go 테스트가 실제 PostgreSQL 에 붙는다 (동시 예약·결제 일치)
+    volumes:
+      - db-data:/var/lib/postgresql
+      - ./db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U campus -d campus_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  app:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      APP_MODE: demo
+      AUTH_ADAPTER: fake
+      PAYMENT_ADAPTER: fake
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      DATABASE_URL: postgres://campus:campus@db:5432/campus?sslmode=disable
+      RULES_DIR: /rules
+      PUBLIC_BASE_URL: https://localhost
+      POLL_SECONDS: ${POLL_SECONDS:-5}
+    volumes:
+      - ../rules:/rules:ro # 파일이 아니라 폴더를 마운트한다 (3.8)
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:

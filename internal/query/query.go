@@ -1,0 +1,80 @@
+// Package query 는 조회 모듈이다. 주변 조회(/api/nearby)와 폴링은 이 모듈의 메모리 목록에서만 응답하고,
+// 요청 처리 중에는 DB 나 외부를 부르지 않는다 (원칙 4, AD-P001).
+// 목록은 2초마다 대여(와 ④ 단계부터 셔틀)를 읽어 새로 만든다.
+package query
+
+import (
+	"context"
+	"sync/atomic"
+	"time"
+
+	"campusmobility/internal/port/clock"
+	"campusmobility/internal/rental"
+	"campusmobility/internal/rules"
+)
+
+// Device 는 학생 화면에 보여 줄 이용 가능한 기기다.
+type Device struct {
+	ID         string  `json:"id"`
+	Number     string  `json:"number"`
+	Kind       string  `json:"kind"`
+	Lat        float64 `json:"lat"`
+	Lng        float64 `json:"lng"`
+	PrepaidFee int64   `json:"prepaidFee"`
+	ExtraFee   int64   `json:"extraFee"`
+}
+
+// Shuttle 은 셔틀 위치다. TODO(④): shuttle.Positions 연결.
+type Shuttle struct {
+	RouteID    string  `json:"routeId"`
+	RouteName  string  `json:"routeName"`
+	Lat        float64 `json:"lat"`
+	Lng        float64 `json:"lng"`
+	NextStop   string  `json:"nextStop"`
+	EtaMinutes int     `json:"etaMinutes"`
+	Stale      bool    `json:"stale"`
+}
+
+// Snapshot 은 /api/nearby 응답 그대로의 메모리 목록이다.
+type Snapshot struct {
+	GeneratedAt time.Time `json:"generatedAt"`
+	PollSeconds int       `json:"pollSeconds"`
+	Devices     []Device  `json:"devices"`
+	Shuttles    []Shuttle `json:"shuttles"`
+}
+
+// Module 은 조회 모듈이다.
+type Module struct {
+	devices     rental.Availability
+	rules       rules.Current
+	clock       clock.Clock
+	pollSeconds int
+	cur         atomic.Pointer[Snapshot]
+}
+
+// New 는 조회 모듈을 만든다. 첫 Refresh 전에는 빈 목록을 돌려준다.
+func New(devices rental.Availability, r rules.Current, c clock.Clock, pollSeconds int) *Module {
+	m := &Module{devices: devices, rules: r, clock: c, pollSeconds: pollSeconds}
+	m.cur.Store(&Snapshot{GeneratedAt: c.Now(), PollSeconds: pollSeconds, Devices: []Device{}, Shuttles: []Shuttle{}})
+	return m
+}
+
+// Refresh 는 목록을 새로 만든다. 스케줄러가 2초마다 부른다. 실패하면 이전 목록을 그대로 둔다.
+func (m *Module) Refresh(ctx context.Context) error {
+	list, err := m.devices.ListAvailable(ctx)
+	if err != nil {
+		return err
+	}
+	fees := m.rules.Get().Fees
+	devices := make([]Device, 0, len(list))
+	for _, d := range list {
+		f := fees[d.Kind]
+		devices = append(devices, Device{ID: d.ID, Number: d.Number, Kind: d.Kind, Lat: d.Lat, Lng: d.Lng,
+			PrepaidFee: f.PrepaidFee, ExtraFee: f.ExtraFee})
+	}
+	m.cur.Store(&Snapshot{GeneratedAt: m.clock.Now(), PollSeconds: m.pollSeconds, Devices: devices, Shuttles: []Shuttle{}})
+	return nil
+}
+
+// Nearby 는 메모리 목록을 돌려준다. DB 를 부르지 않는다.
+func (m *Module) Nearby() *Snapshot { return m.cur.Load() }

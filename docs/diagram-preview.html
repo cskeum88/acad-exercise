@@ -1,0 +1,1054 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>캠퍼스 이동수단 공유 시스템 — 설계 문서 다이어그램</title><style>
+body{font-family:-apple-system,"Apple SD Gothic Neo",sans-serif;margin:24px;background:#f6f7f9;color:#1d2433}
+section{background:#fff;border:1px solid #dde1e7;border-radius:8px;padding:16px;margin-bottom:24px}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}h1{font-size:20px}h2{font-size:16px;margin:0}
+button,.btn{font:inherit;font-size:13px;padding:6px 12px;border-radius:6px;border:1px solid #3b5bdb;background:#3b5bdb;color:#fff;cursor:pointer;text-decoration:none}
+.btn{background:#fff;color:#3b5bdb}.render{overflow:auto;margin:16px 0}
+textarea{width:100%;height:160px;font:12px Menlo,monospace;box-sizing:border-box}</style></head><body>
+<h1>캠퍼스 이동수단 공유 시스템 — 설계 문서 다이어그램</h1><section><div class="bar"><h2>arch-story.md — 컨텍스트 다이어그램 (Context Diagram)</h2><div>
+<button onclick="cp(0,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNptk11r2mAUx7_KIVcdJPsAXgwKBRlszDVXxXgRTFrDNBabDEotuJpKqW7tqFLdEonrizp6kVbdtLh9IJ-T77DzmBQsDALPk_P64_9PDoRsUdOFBAiSJClmtmhuGzsJxQTIF4sfEpDNq3t7RnYZUPeLtpUATd0p6Yq5rN8pqbs5eLPJ8wCyZWu6aa2lw1YHqx5IwH4OWNBEbw74fZZ5AZL0qozB38U0EAHbJ9j6I8LiIUDfFeH9JrBGBS_vRGBBmx0NKTXysXsDWPfpVgZ5S07jox9-nuPpNaA3ZmcdPGmz-oAqJ-j6VOlSKjx2MxHRulYwzLX0Ylxht3fYPSckAlnuqbtsNGYXbkxFSPQAu7hnPW8xImDXwVkbsF9Bv0W01U9h1YVoEpEFLYIG_HHMrhoihG0n7AwBe0H4rbEEjRXJ2ZaV19N43AzrFUimZCBa1j_PRFLEO67mfDf6DtZ6q91bclTmTfHWWxJ1HcrL77jCi8k5v2ae10ZqAp7OqEuMiej8PcAakaWS6bDmc42-tLmAgzlO_XhEKrk6gQ4uQ1ibkAT_g-pX2JkD4VeXpCzD2_VUmjnXfOaDA3FyPfU68-zTAOkltZLTRICPTeIi-846gF1_MT0pw4b-0ciSXL5D0fDoJrJI5NKQQmQgv9wH3MYnp58g6-T-ZQ29xqr10T78NaS-aBk3D7t3LAhI-aeFiimIIBT0UkE1NP4zHCiCldMLukIviqDp26qdtxThkJeptlWU980spaySrVPE3tVUS98w6MdQC3H48B8o9aVq" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r0">렌더링 중...</div>
+<textarea id="c0" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    Student([학생 - 모바일 웹]) --&gt;|찾기, 예약, 결제, QR 대여, 반납, 고장 신고| SYS[캠퍼스 이동수단 공유 시스템]
+    Admin([관리자 - 웹 대시보드]) --&gt;|기기 등록과 위치 지정, 상태 관리, 강제 종료, 현황 조회| SYS
+    Shuttle[셔틀 GPS 단말] --&gt;|위치 주기 전송| SYS
+    SYS --&gt;|인증 위임| SSO[학교 SSO]
+    SYS --&gt;|결제 승인, 조회, 취소| PG[토스페이먼츠]
+    PG --&gt;|결제 결과 통지| SYS
+    SYS --&gt;|지도 표시| MAP[네이버 지도 API]
+    Student -.-&gt;|QR 스캔, 수동 잠금| Device[전동킥보드, 전기자전거 - 시스템과 통신 없음]
+    Admin -.-&gt;|충전, 수리, 재배치| Device
+</textarea></section><section><div class="bar"><h2>architecture.md — 5.1 Level 1 — 그룹 수준</h2><div>
+<button onclick="cp(1,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNptVFFvEkEQ_isTnjSB-ORLH0xKaZSkhcZiYnL4cMJZG1swLTwYMaFyNA2gpRHsgUcFRdsaTM4C9mrwD93O_gdn966UayU87M7OzvfNN9_e60Aqm9YCcxAIhULJTCqbeba-NpfMAGxksy_mILWhbm-vp2RAfZXN5-Ygra5tacmMzF_bUl8-h0RYnAMsLEUXYwmF74xYZ4KdEX60ecWGEPBmC0sdYD9OmNXAzgTw00UQnFGRfR_gUV1sn7glHsWiCQXLDV4twv2VVWDVE3Zcp0P3eDv_1IWcX1lR8E-Xv5tgpQ-ExfZbuGdQOjjDMZpdwKpJR7xsEr4A_rDHPg_kalfCVvoepPhFY2EFj3U8KmO3ThceJBIrhBENUmkbv3eIrFXHtwNwzv46Q53CLZv9LgJBYrVL20ofJ0Xs64QRlNCHFrZPgbca7HQ0AzRtIBJfno_GFLavs1OSxPY4zqSK33xkmZJcoYiWY1v0F2Sa2DUBv5TZ11oQWK1IkGw4Yh_MawUW4g8XFd4cY5W4_7LYkSHkoPxD4umcWVRG9DgisjSIa5eX4gsKmjpeGIDdJtWnu-5s6E7P4u2aaJyVylg6v4G7vBwn5sMx3x0L5lI-utYeobEDzrmJF62ZO1omfbUJxyLKpcCHFk3Wk104aX8gLHXXsQTvjyNWO-C6RYr3hSB33NZ-eoVlUXe5-DgxLTljDDKmM67D6mo8CHy3K-LvDeGmkwnaXa9MJKzcohEQAW40aXfbiz98tLSo-BoCXqsJe5NM7YZj70krOJY-9a_7QiAUuicsd2V5ESlMpdZxt1e4SiDu8twlKB4L_1SeOaeFrCjN4g-J8fsjNFNfoDDzCtsNPPspTMZ6wvFuS4ykrZLXOn_poOAN1l-C9Uzn3CYT37R-QQzTzZb0XEhpY8DSDi-Z2KKRuJ2zYZEGfcPevNUUD4Q3dWIIeGYQ38JMa1eFuUFPeOAxd4b0nTH67JvhVfCTJyFc1aX5CbPIKt_gktq020sQsfJP6cA5n1wX638qTYGkJf6b4n4M3BakwUlRdkyvq2Ngb1ZDWsgpkiX8gUjYty9cogiPJjOBIAQ2ta1NdT0tPvWvk4Hcc21TS9ImGUhrz9T8Ri4ZeCPS1Hwuu_oqk6Kj3FZeo0j-ZVrNaZF1-uyrm174zT_Pkdrw" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r1">렌더링 중...</div>
+<textarea id="c1" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    CLIENT[클라이언트 - 학생 모바일 웹, 관리자 웹]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph APP[캠퍼스 이동수단 공유 시스템 - 모듈러 모놀리스]
+        INB[진입점 - HTTP API, 인증, 감사 경계, 외부 수신, 스케줄러, 시연용 화면]
+        subgraph DOMAIN[도메인 모듈]
+            ADMIN[관리 - 기기, 강제 종료, 대시보드]
+            CORE[핵심 거래 - 대여, 결제, 이용자]
+            LOC[위치 정보 - 셔틀, 조회 스냅샷]
+            COMMON[공통 - 감사, 운영 규칙]
+        end
+        BND[외부 연동 경계 - 포트 5개, 어댑터 실제 / 대역]
+    end
+
+    EXT[외부 시스템 - 학교 SSO, 토스페이먼츠]
+    DB[(관계형 DB)]
+    RULE[운영 규칙 파일 - 요금, 시간]
+
+    CLIENT --&gt; INB
+    UNIT --&gt;|위치 전송| INB
+    EXT --&gt;|토스 웹훅| INB
+    INB --&gt; ADMIN
+    INB --&gt; CORE
+    INB --&gt; LOC
+    INB --&gt;|관리자 요청 기록, 규칙 다시 읽기| COMMON
+    INB --&gt;|로그인, 시연용 화면| BND
+    ADMIN --&gt;|기기 상태와 위치 변경, 강제 종료, 확인 필요 처리| CORE
+    ADMIN --&gt;|현재 규칙과 오류 확인| COMMON
+    LOC --&gt;|이용 가능 기기 읽기| CORE
+    CORE --&gt;|위치 접근 기록, 규칙 읽기| COMMON
+    LOC --&gt;|요금 읽기| COMMON
+    DOMAIN --&gt;|포트로만 의존| BND
+    BND --&gt; EXT
+    BND --&gt; DB
+    BND --&gt;|읽기| RULE
+</textarea></section><section><div class="bar"><h2>architecture.md — 5.2 Level 2 — 그룹 안의 모듈</h2><div>
+<button onclick="cp(2,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqVWF1PG0cU_SsjnlrJbqpWfeEhksFWQOXDwaZRtFSRC06CGiAi8BDhSAYMcsEtRGAwxFDTQAwVaRdsgqnMH9qZ_Q89d2Z2vbs2VYOQGM_cuXPvued-mIWu8ZmJdFc36wqHw2PT4zPTTyefdY9NM_ZiZubnbjb-IvXq1eS43Ei9npmf62YTqWez6bFpKf9sNvXyOUv20Dljr-Z_Uhu9A_2xoaRhL9b5QVMc1MVOw15rsDDjjQLt7Juikv1RXaKfxKNYj2EX98TyAeN_nnJzWxw0mXh3gysPR5i4qfOzbVwMMVHOiZtSiHGzZF3eMruYs3OmR1OENFn1LP9wLg43SYU-TE9PqMXoUH_SECvb9nqWPYgnGF8_5dVNLZXoH3TO1D4T62X-1zmv5OEGnoJBllnmZjlEJ2LXFPtnuBvwPxKPG-Kfiv1rU6wdM9zkG3siX4JKZtWuRLkiL68d2ytlAgUeb-X57-dytSptXzv2OOXqffCkf8gQ1Zw4XBGVTY-EdD3eb_Qlk3FaQKuCM8RcMILio8m-wUeGOGiID0D97wbfOhbvTsVOHZcTiWEmcg2xAqjF7ke7WAHktQaEmVgtwIE2ZVHAbm6KpXOGuFi1HAHVCsP-trj8yLAEEMxqmPzoIKBhJNb7gyH2GvxTlgEqsV5x_FitSBBvgfoFrFHRUTwI6Ej09sWiBqRFMyuOc4QooXuG15hYzvOjMuPVAvyEBQDmEizETiELq2U4LTPHRD1v1cC9ShG2O3yjT7U6swsFeVPbxxfXrJssI7erWei7LoubPfDmGKoQ9FvIBgyMxgaHDZc3zN7b5md1SamsqMKUo7J1TSCHnB1lozBvPYpcJvuoER0ejIAcfCOHVKE4KVYFDPAwKRIdhLyKUUBKRtRzTBY2TPwyvnUBMB1YGPwGNGRtkaAUf6zw94WQhBRpU6vzLeSJvVcke5CqoAETl6X2B30uBezsHR6JoTZciXVQ68Lkh6UO1o5QuaFndz3GiuVFexmonjYQLdhcyoviLZHQujwLUVYiBrKS8CX8tWoVcXgCGlSwChFlrUYeuzmxZHZ4MR55bGgGgWNLTcY38i6nyPsNcOnwBHQOaYp1UDKaiI0YyhBKk7B8jgD10Y6KxwHVvLO6vZvXeH4GggPDvYYTMKmxgyWJvlG3KoaZuCoTwd1iu5ET5pkEcHmxw-WHo7GRx4Y4Mu39AqGBWg3ygTdIRb68IpavQzomYi-rM_izGDA4OAwu1q7s1atOVB2NoqTr6gPjK2-t66auMhT2RXsHcV0yxadyJ-qMDsQShtivQ9DJYVSd3TxlKL_cBggIq6oRdgml99zN9Fod-QF4qnkkAq_-QvACIec82oONLEjwX752zuYHT3qGom453DVl2ZR1NaArTmV8YUFXcXvjHH32zZuADLi6sKCpeYdIIok0gx5pL0r8XXK9A99DCqUSFf4OEQIUMj5AO4tG0GYM2Wp26rzwVrVXgfoJO-_JrNn9GGw0yeFEwkk87zWnTfhv02e7cMrE-yZ6ZlAXehbFyNESPIavhnbVb6DTuu8xe6VA67VgOkYIBEM77zOzUKDRpvNNlwvuggBCI7euNmmpRSUEyl_7txJNF6dN0XBaMpz6ArSE1XapiE9f6n1pUSAq0hh9PhiJGzx3TOouc1TZqYKhBbvTDQ1pLBy-T5tqJ9K2o2S-Ct_PqC6nuhBWmyJXRu_NyBbovf3_ZGmlZIOtMiNZdIeU5gn-oKdnFHnaDFWe2stZOXNWF1E_9MCSIVBaUyO5mnELaU6sHmXk2OKOjkqhw7y7BMkIqcpnnR5wHEENEU1AhK-c1fSeXEsFHhBkHWgTUO0EjfBA5C5CnRtJRnahtquqW4Ywft_RIjOy6bY_qVNz7UbOMTRXLp3pQJCZj9tfet_kNVQ52T5C7DtMYKgXdV5dzKjO0v5GYLDMyPnTEYtqTtIA49_LqJ6QUR1DpwXgVmZI_ClF1bwCL-1Sw2NyS1JGNiN7po49DZ4qJLLVe261jjoPmGqm9ILpueGdMzu_9-3X0IcGhKnTP3lmVGMLyn_TEg9OxC7ajrtDivEB1qg4eVnTklTBdiKJyFhX5OJeiX_KezDBQueeZAnliEY95GQDOj0Sk4YJOdQhnxl0of_aRfKwgWqqah-KoI-JFHUn1u0Tq5w_9FhYy6KjBmbXzqr8E6x1UddTrMclCZ0KmhznaIDnayfuKOrExNXuueD9RuNKtoLdglemYauweMYcl9IegJEDcdc-9fVAqaEyW9HfDzK69fufkn0-oMrdce1RI7LzzclHOI93ao6232KiLPtkPPh6xyqZHKVjflLqdEku1SXVSR285Njh1k0aKlQjkKTx10dVgH2nrboU7QkceeChiSBw6qIiO37gUJnUMggwur0q4rQB1mpKEV263FqmdGJHaeoKsa6p9OxUanKC_mOzMNY19zw9lR7Dh7GuifTT1PyLubGuNySWmp-bSbyeHsfR3Ox8GjvzLydSc-noZAoT5pTefvMvrH_-MQ" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r2">렌더링 중...</div>
+<textarea id="c2" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    subgraph CLIENT[클라이언트 - 브라우저]
+        SWEB[학생 모바일 웹 - QR 카메라, 위치, 반경 필터]
+        AWEB[관리자 웹]
+    end
+    UNIT[셔틀 GPS 단말]
+    SIM[셔틀 단말 시뮬레이터 - 개발, 시연용]
+
+    subgraph APP[캠퍼스 이동수단 공유 시스템 - 모듈러 모놀리스]
+        subgraph G_IN[진입점]
+            API[HTTP API - 학생, 관리자]
+            AUTHMW[인증 미들웨어 - SSO 세션, 역할, 본인 소유]
+            AUDB[감사 경계 - 관리자 요청 자동 기록]
+            RECV[외부 수신 API - 토스 콜백, 셔틀 위치]
+            SCHED[스케줄러 - 목록 새로 만들기, 결제 대사, 시간 초과 정리, 위치정보 파기, 수신 끊김 감지, 규칙 다시 읽기]
+            DEMO[시연용 화면 - 가짜 로그인, 가짜 결제창]
+        end
+        subgraph DOMAIN[도메인 모듈]
+            subgraph G_ADMIN[관리]
+                ADMIN[관리 - 기기 등록, 위치 지정, 강제 종료, 대시보드, 확인 필요 처리]
+            end
+            subgraph G_CORE[핵심 거래]
+                RENT[대여 - 기기 상태 머신, 예약 자격, 이용, 반납, 고장 신고, 요금 계산]
+                PAY[결제 - 낼 돈, 결제 시도 장부, 대사]
+                USER[이용자 - 계정, 위치정보 동의, 면허 확인]
+            end
+            subgraph G_LOC[위치 정보]
+                SHUT[셔틀 - 최신 위치, 도착 예상]
+                QUERY[조회 - 메모리 스냅샷, 기기와 셔틀]
+            end
+            subgraph G_COMMON[공통]
+                AUDIT[감사 - 접근 기록, 영향 산출]
+                RULES[운영 규칙 - 허용 범위 검사, 현재 규칙 보관, 마지막 정상 규칙 DB 저장]
+            end
+        end
+        subgraph G_BND[외부 연동 경계]
+            PAUTH{{인증 포트}}
+            PPAY{{결제 포트}}
+            PSTORE{{저장소 포트}}
+            PCLK{{시계 포트}}
+            PRULE{{운영 규칙 포트}}
+            ASSO[SSO 어댑터 - 실제 / 대역]
+            ATOSS[결제 어댑터 - 토스 실제 / 대역 실패 주입]
+            ADB[DB 어댑터]
+            ACLK[시계 어댑터 - 시스템 / 테스트]
+            ARULE[규칙 어댑터 - 파일 / 테스트]
+        end
+    end
+    SSO[학교 SSO]
+    TOSS[토스페이먼츠]
+    DB[(관계형 DB)]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도 API]
+
+    SWEB --&gt; API
+    AWEB --&gt; API
+    SWEB -.-&gt;|시연 모드에서만| DEMO
+    AWEB -.-&gt;|시연 모드에서만| DEMO
+    DEMO -.-&gt;|가짜 로그인| ASSO
+    DEMO -.-&gt;|가짜 결제 결과| ATOSS
+    SWEB -.-&gt;|지도 타일 직접 요청| MAP
+    UNIT --&gt;|위치 전송| RECV
+    SIM -.-&gt;|대역 위치 전송| RECV
+    TOSS --&gt;|결제 결과 콜백| RECV
+
+    API --&gt; AUTHMW
+    AUTHMW --&gt;|로그인| PAUTH
+    AUTHMW --&gt;|계정 생성, 동의, 면허 확인| USER
+    AUTHMW --&gt;|예약, QR, 반납, 고장 신고| RENT
+    AUTHMW --&gt;|결제 승인, 미납 결제| PAY
+    AUTHMW --&gt;|주변 조회, 5초 폴링| QUERY
+    AUTHMW --&gt;|관리자 요청| AUDB
+    AUDB --&gt; ADMIN
+    AUDB --&gt;|기록| AUDIT
+    RECV --&gt;|콜백 - 확인 신호| PAY
+    RECV --&gt;|위치| SHUT
+    SCHED --&gt;|대사| PAY
+    SCHED --&gt;|시간 초과 정리, 파기| RENT
+    SCHED --&gt;|수신 끊김| SHUT
+    SCHED --&gt;|30초마다 다시 읽기| RULES
+    SCHED --&gt;|2초마다 새로 만들기| QUERY
+
+    RENT --&gt;|동의, 면허 조회| USER
+    RENT --&gt;|미납 조회, 청구, 환불| PAY
+    PAY -.-&gt;|승인 전 확인, 결과 통지 - 대여가 구현한 인터페이스| RENT
+    ADMIN --&gt;|기기 등록, 위치와 상태 변경, 강제 종료| RENT
+    ADMIN --&gt;|확인 필요 건 처리| PAY
+    QUERY --&gt;|이용 가능 기기 읽기| RENT
+    QUERY --&gt;|셔틀 위치 읽기| SHUT
+    RENT --&gt;|반납 위치 접근 기록| AUDIT
+
+    PAY --&gt; PPAY
+    DOMAIN --&gt;|모든 모듈| PSTORE
+    RENT --&gt; PCLK
+    PAY --&gt; PCLK
+    RENT --&gt;|요금, 시간| RULES
+    QUERY --&gt;|요금 표시| RULES
+    ADMIN --&gt;|현재 규칙과 오류 표시| RULES
+    RULES --&gt;|파일 읽기| PRULE
+
+    ASSO -.-&gt;|구현| PAUTH
+    ATOSS -.-&gt;|구현| PPAY
+    ADB -.-&gt;|구현| PSTORE
+    ACLK -.-&gt;|구현| PCLK
+    ARULE -.-&gt;|구현| PRULE
+    ASSO --&gt; SSO
+    ATOSS --&gt; TOSS
+    ADB --&gt; DB
+    ARULE --&gt; RULE
+</textarea></section><section><div class="bar"><h2>architecture.md — 6.1 Level 1 — 그룹 수준 런타임</h2><div>
+<button onclick="cp(3,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqNVt9PIlcU_ldueGqTodndpn3woYkupjXxV8VNm0AfqLCuqcJG4WGzbDLKsGGBVIhQB3egY4qLbNx0VNAxwX9o7rn_Q8-ZucCA26bEyMA957vf-e75zuV1YCMVTwRmWCAYDEaTG6nk863NmWiSse1U6rcZtrEd29vb2nC_iL1KZdIzLB7b3E1Ek2785m7s5Qu2uEbrjM2t_RThdpk3B3BigamyIBP1BuSaTDRqvNtTmHhrQrHNnCtcNsC6V5jTU_mHC2hVZAzl1AZi_4JB3-BllT2BK-MXD__Z8sJ6BPI1UVLZ96thxkvnvFPBRW95L_Orx2d1beVpBOqmqJUJe6BCswd5HYE1fmqAZhOHIHvsWENkei0sR6CjQSsPZgVXf1hfX2WgGfxKUxg0bfjQxPdim-DaGv_zAj-VDDi24KQrufvARlxCK0uziMwPNd6tIQzjH8_5UcEXSq_Z0FLEUwJ3lg-0952GO07FPl1Zm4-Ieh9KF8y5tHhLxxxUCo6RkqcsEe4hL5L132AWSSNDgzudgVnn16S81HaUojAkTYSJTrHNc3nI3T6gg9Sv--Jtn6hbFThAWrbFT5v4H4mc9EDfZ86tAXeNz5JJJOPjD3PLoQg0bH6DLI4tftjAiu6da42wZWnh8Ioywvujx8tVoVkSz8XyHkNzkS9Cc_IEKd228A8a6pRWDFpnuJ1PsinSyrAq7B3n1v5SbjX_8_qIKfZBsS3yBjWv2-Hidx3h-PkAbFMhEzj9ChGXuWvPFucjk8qIchmaA7m-NLsa4VqbIJA7dFRsn1Gbo8tYMPhdlho0jFRrcPUpCM0qL_UV9g30Ckwc9nhnn8i4bYkwDM8X4Rmvl3mnnMVen8QaSuG2OcPj5iV3d_OdKNpZqtUX_xUmeJyYyKkEC519MKtZ4j12qo-kqNqoEVnuEfHjf9vIgsFfAzyRMRncxc2B93fifd6lXyfHQMkUuu3FeZELy15g056wNLYLAjIMhhsjS6b6_-GKVwuemc0e8xst6_rsP_Ohee-2-EOAJ1QlmvJjF23AIFfAJIYl86O2WzF6bwJ5PAS945QG8kN-_cjDlO1C51MyJAXiOlmq16pI-OGQypLHvGAUyNt-ZA3PA9gtKtpOGR6AqGvIi8GVjiz9wgwBhI5z80Jyc66xIfQ2P9Nlvo8eFi6ldPdxLJUXz6Q1fcUM8enJq8fS-UGXyXk1VGc4BKZFGO1yUnPswsN1byZPNL4ruzJpxlGiK5g0wHLI19d4xN1LfnQpDnBUyvvqW6_Fy6qbOnaOTJyCpkkwqWX4x0W5Sg7QNdHAujtVnIFZnGlTulAwOpS3DGh9oisOG-TaBMNkdL_W8Qjh1HIuezSlHOsSnaTIeSdFHGMORSNIrCtvg0bB8kboG5gr9ffzWPLlyDEJNzU8VySATdPFG6RToGHReUfXDOTGV4GpIhMPK6CwwE5idye2FaefIq-jgfSLxE4iih-igXjieSyznY4G3lBYLJNOhV8lN3ApvZtJ4DeZl_FYOhHawp8lsR359Zt_ABPoVfc" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r3">렌더링 중...</div>
+<textarea id="c3" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    BRW[브라우저 - 학생 화면, 토스 결제창, 관리자 화면 - 피크 최대 2천]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph PROC[애플리케이션 프로세스 - 1개]
+        IN[진입점 - HTTP 서버, 인증, 스케줄러, 시연용 화면]
+        subgraph DOMAIN[도메인 모듈]
+            ADM[관리 - 관리 서비스]
+            CORE[핵심 거래 - 대여, 결제, 이용자 서비스]
+            LOC[위치 정보 - 셔틀 서비스, 메모리 스냅샷]
+            COM[공통 - 감사 기록기, 운영 규칙 서비스]
+        end
+        BND[외부 연동 경계 - 결제, SSO, 규칙 어댑터]
+    end
+
+    DB[(DB 서버 - 기기와 대여, 결제 장부, 이용자, 운영 규칙, 감사 로그)]
+    EXT[외부 시스템 - 토스페이먼츠, 학교 SSO]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도]
+
+    BRW --&gt;|HTTPS 요청-응답, 5초 폴링 - 화면이 보일 때만| IN
+    BRW --&gt;|결제 인증 리다이렉트| EXT
+    BRW -.-&gt;|지도 타일 직접| MAP
+    UNIT --&gt;|HTTPS 푸시 - 10초 미만 주기| IN
+    EXT --&gt;|웹훅 - 확인 신호| IN
+
+    IN --&gt;|인프로세스 동기 호출| ADM
+    IN --&gt;|인프로세스 동기 호출, 타이머 1분| CORE
+    IN --&gt;|인프로세스 읽기, 호출, 타이머 2초 - 목록 새로 만들기| LOC
+    IN --&gt;|관리자 요청 기록, 타이머 30초 - 규칙 다시 읽기| COM
+    IN --&gt;|로그인, 시연용 화면| BND
+    ADM --&gt;|기기와 이용 변경, 확인 필요 처리| CORE
+    ADM --&gt;|현재 규칙과 오류 확인| COM
+    LOC --&gt;|이용 가능 기기 읽기| CORE
+    CORE --&gt;|반납 위치 기록, 규칙 읽기| COM
+    LOC --&gt;|요금 읽기| COM
+    DOMAIN --&gt;|결제 요청, 규칙 파일 읽기| BND
+
+    BND --&gt;|HTTPS - 멱등키, 최대 60초 대기| EXT
+    BND --&gt;|파일 읽기| RULE
+    ADM --&gt;|SQL 읽기 - 현황 집계| DB
+    CORE --&gt;|SQL 트랜잭션 - 고유 제약, 조건부 갱신, 장부 기록| DB
+    LOC --&gt;|SQL - 노선, 셔틀 최신 위치| DB
+    COM --&gt;|SQL - 감사 추가 전용, 마지막 정상 규칙 저장| DB
+</textarea></section><section><div class="bar"><h2>architecture.md — 6.2 Level 2 — 그룹 안의 런타임 컴포넌트</h2><div>
+<button onclick="cp(4,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqVWF9vGkcQ_yornlr1qJpU7YMfKuFgJZEc2_HZqiqoKmqTxGpsR479EIVIYB8RMai2FYgP56CkwcFERD0M2GcJf6Hbve_Qmd3lOM4QYxTBem9ndv785jdzeRlYWl-OByZIIBgMRteW1tcerTyeiK4R8nR9_a8JsvQ09vz5yhLfiL1Y39qcIMuxxxvx6Bo__3gj9uwJmZ7H54Q83_pTbEzOR5xCke2UCLVytNRlRyarJEmQOPmuk2oQ1jFoLklus1PjdyGKH3Xxfk_MKeZpvQ0CrJake5pC6Oc6_VBSCNMzrHCpkIfzsGfqdLuuELtVYeVjwrIVWHn0Lfx6fybivK6w3SqxT8ECg5mX8nl8bVksQnCp3U7STw1W3h8wV55cnLm_EGHpvJNNkrtzKqHZE1rbh4c-n-fmZ-9EWKHi5HOorJtkpTZL6-CyRj8YTLPQjCC5ZZten13xu3-AsaymsXKaVfY9J_Bzb2FhLoJfhGkGPdXId4SVLPYJ4vufRd9W2fsT9q7tE1Lv3JsKR-BWtKWq0X8acP1t1s64wfzxB_zLPjfYRVEht-iZRiAtbLvBiknCKgXww6czPPVgNsKyBjs02VG9nybbTLKaQcBR-9wC05Tejj_uA7H3BSAUfiBT4bsVHqjyCQ_AhQZejaHwzuz8FCCqw7INYjdNWtZ9iuenZhbUCPp8OFwzfuZCv8Ht3I-RZxbVqXk1ghk_qiOObmLlNOLG0NiFzmPeupLHe4tgpETgKAPUmdBchNbz9PMJj9Jule6k2c455sYy4R-UDtcwVtggD62O87rjz8NiOGKb-wAQVAoQgm9_RBenp8DYozbTUxJZfZuRAHRAeEM-YSUAXM9mdgjl12pDmscwcXIGkF206BlE5NCke0UA2qXd0nzWLMyqasjN3bs2zR04mt9kVZ0NReBr5AH0CbRIZ4Yccq3kC7EMT0a-CU_26rWXBSwsATeF9MwqH4MbkJ4eeGDpDR-WEg-5KK5v5b3omiQ3528dhOlJl1kVpMzdC16B7IPpHOXg9_yEvcbf9xfO-7QUB3-Ra-3OPi7lJjrqy52Ty7FSVz5_gBjTqngZ-CSo2SVCYG8SDP6SQJpSwYU8O_0SZKUDmu2gUdfxdoKT3DBVPyFJOXttWkshgDjlgAkIFjCN0EKO1nLDxAFUNMutrbxxdq0EbwgyerDiZ3pJ4Gya4FH1nWBaE4qB-JShSx-7tGHR04yjW1eu_x4leYCIs5NEO1ktxSoHCQyi23lGBWy4Ok67BKvlLaz2EVroOHKyR-N4R3ElzvqpO8ELYsQpGS74sVtdEa5Qv0163HEOLDAC-x3vMdimajkMGRSB1zvUIMLM0ckTXAArEBWeuIrDvAPywyVroK0CAYBeIBeLnRkJQes3EcH6lECQxYMGb9flboL3gJsqbGlA5wrus5IOv_W2c5iR7iVEx7hGJStd8nAhud8sArxn3NRgdwoSWEzwvutTMhQmuPLk3lcqCgGaclImBDPJiwyO9zLKM8VF1YfTBA7TssHKX3BuCnJ-MCoE5wekDuAzu9lGyrfNJsAD4Dzp13KdjzKtLjWefrE7QMVOUadnGW-ab6ByML9C9UB-UausS3-CLw1qNl3OBlc1CRBF1hjErgM8MoBpoU_GDAzYBhLcy_QbStZA2hEduh8kblBPrL_dU-atZb70JHR0T6H1Jn3bdLarSm-m_1nUey7JkSv4VLIToElwLm-FBATFSM9nHz5y7qScHaCiVhK6Ofa9Avfn3zT9mBuIgKtKkoVT0ACzkE4dsOdNo3sQQyXKSQwhThFQUDuAIhWhkEDGkVkoRtKGnmqJsTgoB2Ov7q8chhTYJnTIdgZTKCZpBXspD4rHka_pyOgAckJTu_ZFks8ACANPYQ-TFRN9sNe9sQyzhssjfDjrt3p1LC7F4ccvI4FXy2CLq71BDyF37rxXSUJfVzgCYTLzWuBWLGoVtvMBY8DE6yrQzSPk3LYA-CLcA_4hZY4jDI3KAPEBWRc0I2UHplh8Ka3SY93VMTo9t0V2xPsXwD0DuiGMOXiF8xH9GPbzeRHfs-jusRwvB7F1vQr5TsELcBBbuPSmOm0xrcKLHEHZk-hXjtsg_F3E5SF4efAnVgyCUtvVg7Do1-5ZHjxFggSnxcUBhQRW4xursZVl_P-Ll9HA5pP4ajwKf0QDy_FHsa2nm9HAKzwW29pcV1-sLcGjzY2tOOxsPVuObcbDKzF4o1iV26_-B3iM-UY" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r4">렌더링 중...</div>
+<textarea id="c4" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    subgraph BR[학생 브라우저 - 피크 최대 2천]
+        SUI[학생 화면 - 지도, 목록, 예약, QR, 반납, 고장 신고]
+        TWIN[토스 결제창]
+    end
+    AUI[관리자 브라우저]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph PROC[애플리케이션 프로세스 - 1개]
+        subgraph G_IN[진입점]
+            HTTP[HTTP 서버 + 인증 미들웨어]
+            SCHED[스케줄러 - 2초 목록, 30초 규칙, 1분 대사와 정리]
+            DEMO[시연용 화면 - 가짜 로그인, 가짜 결제창]
+        end
+        subgraph G_ADM[관리]
+            ADMS[관리 서비스]
+        end
+        subgraph G_CORE[핵심 거래]
+            RENTS[대여 서비스]
+            PAYS[결제 서비스]
+            USERS[이용자 서비스]
+        end
+        subgraph G_LOC[위치 정보]
+            SHUTS[셔틀 서비스]
+            SNAP[메모리 스냅샷 - 기기, 셔틀]
+        end
+        subgraph G_COM[공통]
+            AUD[감사 기록기]
+            RULES[운영 규칙 서비스 - 현재 규칙을 메모리에 보관]
+        end
+        subgraph G_BND[외부 연동 경계]
+            TOSSA[결제 어댑터]
+            SSOA[SSO 어댑터]
+            RULEA[규칙 어댑터]
+        end
+    end
+
+    DB[(DB 서버 - 기기와 대여, 결제 장부, 이용자, 운영 규칙, 감사 로그)]
+    TOSS[토스페이먼츠 - 승인, 조회, 취소, 웹훅]
+    SSO[학교 SSO]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도]
+
+    SUI --&gt;|HTTPS 요청-응답 - 예약, QR, 반납, 고장 신고| HTTP
+    SUI --&gt;|HTTPS 5초 폴링 - 화면이 보일 때만| HTTP
+    SUI --&gt;|리다이렉트| TWIN
+    TWIN --&gt;|결제 인증| TOSS
+    TWIN --&gt;|성공 리다이렉트 - 주문번호| HTTP
+    SUI -.-&gt;|지도 타일 직접| MAP
+    AUI --&gt;|HTTPS 요청-응답| HTTP
+    SUI -.-&gt;|시연 모드에서만| DEMO
+    AUI -.-&gt;|시연 모드에서만| DEMO
+    DEMO -.-&gt;|가짜 로그인| SSOA
+    DEMO -.-&gt;|가짜 결제 결과| TOSSA
+    UNIT --&gt;|HTTPS 푸시 - 10초 미만 주기| HTTP
+    TOSS --&gt;|웹훅 - 확인 신호| HTTP
+
+    HTTP --&gt;|인프로세스 동기 호출| RENTS
+    HTTP --&gt;|인프로세스 동기 호출 - 결제 승인, 미납 결제| PAYS
+    HTTP --&gt;|인프로세스 동기 호출 - 계정, 동의, 면허 확인| USERS
+    HTTP --&gt;|인프로세스 읽기| SNAP
+    HTTP --&gt;|인프로세스 동기 호출| SHUTS
+    HTTP --&gt;|인프로세스 동기 호출 - 관리자 요청| ADMS
+    HTTP --&gt;|로그인| SSOA
+    SSOA --&gt;|HTTPS 리다이렉트, 토큰 검증| SSO
+
+    RENTS --&gt;|SQL 트랜잭션 - 고유 제약, 조건부 갱신| DB
+    RENTS --&gt;|인프로세스 동기 호출 - 미납 조회, 청구, 환불| PAYS
+    RENTS --&gt;|인프로세스 동기 호출 - 동의, 면허 조회| USERS
+    PAYS -.-&gt;|인프로세스 콜백 - 승인 전 확인, 결과 통지| RENTS
+    PAYS --&gt;|SQL - 낼 돈, 결제 시도 기록| DB
+    USERS --&gt;|SQL| DB
+    PAYS --&gt; TOSSA
+    TOSSA --&gt;|HTTPS - 승인, 조회, 취소, 멱등키, 최대 60초 대기| TOSS
+
+    ADMS --&gt;|기기 등록, 위치와 상태 변경, 강제 종료| RENTS
+    ADMS --&gt;|확인 필요 처리| PAYS
+    ADMS --&gt;|SQL 읽기 - 현황 집계| DB
+
+    SCHED --&gt;|타이머 1분 - 대사| PAYS
+    SCHED --&gt;|타이머 1분 - 시간 초과 정리, 파기| RENTS
+    SCHED --&gt;|타이머 1분 - 수신 끊김 감지| SHUTS
+    SCHED --&gt;|타이머 30초 - 규칙 다시 읽기| RULES
+    RULES --&gt;|인프로세스 동기 호출| RULEA
+    RULES --&gt;|SQL - 마지막 정상 규칙 저장, 기동 시 읽기| DB
+    RULEA --&gt;|파일 읽기| RULE
+    RENTS --&gt;|인프로세스 읽기 - 요금, 시간| RULES
+    SNAP --&gt;|인프로세스 읽기 - 요금 표시| RULES
+    ADMS --&gt;|인프로세스 읽기 - 현재 규칙, 오류| RULES
+
+    SCHED --&gt;|타이머 2초 - 목록 새로 만들기| SNAP
+    SNAP --&gt;|인프로세스 읽기 - 이용 가능 기기| RENTS
+    SNAP --&gt;|인프로세스 읽기 - 셔틀 위치| SHUTS
+    SHUTS --&gt;|SQL - 노선, 최신 위치| DB
+
+    HTTP --&gt;|관리자 요청 기록| AUD
+    RENTS --&gt;|반납 위치 기록| AUD
+    AUD --&gt;|SQL 추가 전용| DB
+</textarea></section><section><div class="bar"><h2>architecture.md — 6.3 시퀀스 다이어그램 — 시나리오 A</h2><div>
+<button onclick="cp(5,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqdV11P40YU_SujvDaRoCv6kAekIB6QVkIpROKFlxTcFgkChVCpWq0UEneVTaICC4EA9taIsCSrVBvAQFiFP-QZ_4feOzOejLFpq-YliefcO_fj3DPjN4ml9WUjkSaJLeOXbaOwZEyv5H_azK8tFgh88tvF9cL22g_Gpvi_kd8sriytbOQLRTKfIfkt4jdPWMUmGeKfHNKuGwOb0mBTL8JyCxz2zmG1NvFu-syxWP8piptB2EwulyXMtOiNSb4hzB6wTzahXwb0oM3OOuwoxv8c2tFGiR33uOWjCRtFYVmEie3_CZbL6Lgjlzb2fbMfkzzCwAMblljbpH_2YiCzPLLuIf3coZ96iKaV31nlIQqdRuT0lMw8JqpRCf0_Wsx2aWfIBs5iQUBn14sGWf_V2CRzaUL394Km4Mbwj7WqrPlE2Mc976YLbu682yFJ8bKWu0nCLJM9tgjdPWF2KwkBu_5xVcVAvOs-POfLdYsd7xGvD8AS8cuX9NalBxZ5PS63EEb4mc-kJidn0mrr00N28xcAR4gZAMwpQErRLRlCzQFqGlB1y-ubhF2VaNmSNsw2Cd2xadn1bh3CKlW1mVNiHy_BpewicMMb9JPkFb0HF5YDXkYbTKdkHNyI7nW0UKAdDnP25MAUlrX0pv5nelOx6cmKysAhWbprRkOENCF6gvMD2VtDem5hc-h9CfwjJ74MZMSQhr6HjJUvgfe23-jogcLy_BTwpt_1BlVC6216OZDxgleZgn9UZbU7Wq_COnDkc5ee2xD3Nas7wpeB9RE_59HjbDpAQWswVHrVgCmGTkC03zK3Sq_Ql7SYleWyXXbaBb8lWrskgEU4s5_gSwB5Muj79Tjv_9eS3CVYnpzMpsmrMd7q00NMCDrj3cnxzIp60_IQ-FzFMQgmndccd8SIoZwXQ9obkPExoHa7BGKhSpoNCKMQWmRamc1r7_YuGYGJcmfSIyUk7NgVVRlhA7I2q3zgOFRWCgcrtxCyh9bvnojl3AIup1VaXEDlUkpaSlVlJya9aGhmPHiMmoBaQWvQr_Perw1CoQVp8EKz2iN4gxK3UOCisKyslYQ5JpwSTfyZiqmfmPTzvnftIqcFuZ6P8agwEF3XDVxLt6y9LwYDCn9ngQWZ0IdeTvJqkXvh5EZF6URnbcw_eh-it2pxVg01EjoooGLGzChbLgp-swV7QMA1ZjeeT10mrfEPBE5F1FOzhjq9W0V1oI9ALFDsFkzHc5fG6pahKhPNZvw_ZAM18k87ejaiHyCKejP0weAJhrQGjXKZZyUYLecygp2h5WfEp91renDtl9sjs9HxBrbiFKS1Q-WF8xgabu_T-h2WkJptYC07a_g7PZgfOFQ5A-rtaK8mQIignpIHqNOKSC83a4QJXXpkhqKq342BZ-JXQNFN1jTZWSUun2xSlZhnFFNc4j0MgMiooHwUULT4hcIM-Bx2OZ8mfHYbZJzz4WKoxDPQZggP70vlHj8Mjt5Hmx5sDtXEw5Uno8qEp46Lg-qfNp5xLRvVxRAtxJowjdGAEEd0rLacClEsxD6NJ5lkLhA6GFNC94AClR2_YlF7iLIhT1xFNiyv8MiPFShg3Yqjry57Eeb_y7hwo2Rw-KjJ12RYk0zZabis4azHOIrekaLKGRVHKZpi5PG501SCeQX6WgV7uO-GZTPYCIUzNLohsC48L4gPhqRvHTYI7owTfHJ2XXq1g-pXVvGKDoaNwvcsgYiQRq9SGKhdLSI3wpcjVWf9yxClGSFMknw_x98avh7KS87Iimv4hH4uteQNiF4Og_ud_6EELyXQykZ80LHnlnYz8k9a9L4ap7xhuCZRgRHejwS98U6CLyBOSV6Y_CYczx_awUsee-iwd43I-BjBDZr_SCRJYs3YXMuvLONL6pvFRPFnY81YhD-LiWXjx_z2anEx8RZh-K46_1thCZaKm9sGPNneWM4Xgxda-fjt31ed5dI" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r5">렌더링 중...</div>
+<textarea id="c5" readonly spellcheck="false">sequenceDiagram
+    autonumber
+    participant SA as 학생 A 화면
+    participant SB as 학생 B 화면
+    participant TW as 토스 결제창
+    participant H as HTTP 서버 + 인증 미들웨어
+    participant R as 대여 서비스
+    participant P as 결제 서비스
+    participant TA as 결제 어댑터
+    participant S as 스케줄러
+    participant SN as 메모리 스냅샷
+    participant D as DB 서버
+    participant T as 토스페이먼츠
+
+    Note over R: 두 학생 모두 예약 자격 통과 - 미납, 위치 동의, 면허
+    par 거의 동시에 같은 킥보드 K1 예약
+        SA-&gt;&gt;H: 예약 요청 K1
+        H-&gt;&gt;R: 예약 - 학생 A, K1
+        R-&gt;&gt;D: 시간 지난 예약을 끝내고 새 예약 저장 - 결제 대기, 3분 유지
+        D--&gt;&gt;R: 저장됨 - 학생 A 선점
+    and
+        SB-&gt;&gt;H: 예약 요청 K1
+        H-&gt;&gt;R: 예약 - 학생 B, K1
+        R-&gt;&gt;D: 같은 저장 시도
+        D--&gt;&gt;R: 고유 제약으로 거부 - 이미 선점됨
+        R--&gt;&gt;H: 선점 실패
+        H--&gt;&gt;SB: 방금 다른 학생이 예약했습니다, 목록 갱신
+    end
+
+    S-&gt;&gt;SN: 목록 새로 만들기 - 2초마다
+    SN-&gt;&gt;R: 이용 가능 기기 읽기
+    R--&gt;&gt;SN: K1을 뺀 목록
+    R-&gt;&gt;P: 30분 요금 청구
+    P-&gt;&gt;D: 낼 돈과 결제 시도 기록 - 주문 101 준비됨
+    P--&gt;&gt;R: 주문 101
+    R--&gt;&gt;H: 선점 성공, 주문 101
+    H--&gt;&gt;SA: 결제창 열기 - 주문 101, 3분 안에 결제
+    SA-&gt;&gt;TW: 결제창 이동
+    TW-&gt;&gt;T: 결제 인증
+    T--&gt;&gt;TW: 인증 완료
+    TW-&gt;&gt;H: 성공 리다이렉트 - 주문 101
+    H-&gt;&gt;P: 승인 처리 - 주문 101
+    P-&gt;&gt;R: 승인 전 확인 - 주문 101
+    R-&gt;&gt;D: 조건부 갱신 - 결제 대기 3분 안이면 승인 확인 중으로, 최대 5분 유지
+
+    alt 3분이 지남
+        D--&gt;&gt;R: 0행 갱신
+        R--&gt;&gt;P: 예약 만료
+        P--&gt;&gt;H: 승인 요청하지 않음
+        H--&gt;&gt;SA: 결제 시간이 지났습니다 - 돈은 빠져나가지 않음
+    else 3분 안
+        D--&gt;&gt;R: 1행 갱신
+        R--&gt;&gt;P: 예약 유효
+        P-&gt;&gt;D: 장부 갱신 - 주문 101 요청됨
+        P-&gt;&gt;TA: 승인 요청
+        TA-&gt;&gt;T: 승인 요청 - 주문 101, 멱등키
+        Note over T: 토스는 승인 완료, 응답이 네트워크에서 유실
+        P--&gt;&gt;H: 5초가 지남 - 확인 중
+        H--&gt;&gt;SA: 결제 확인 중 화면
+        TA--&gt;&gt;P: 60초 타임아웃
+        Note over P,D: 장부는 주문 101 요청됨 그대로 - 결과 모름
+
+        Note over S: 다음 1분 주기
+        S-&gt;&gt;P: 대사 실행
+        P-&gt;&gt;D: 요청됨이고 60초가 지난 건 조회
+        D--&gt;&gt;P: 주문 101
+        P-&gt;&gt;TA: 주문 조회 - 주문 101
+        TA-&gt;&gt;T: 주문 조회
+        T--&gt;&gt;TA: 승인됨
+        Note over TA,T: 인증만 된 상태라면 같은 멱등키로 승인을 다시 요청
+        TA--&gt;&gt;P: 승인됨
+        P-&gt;&gt;D: 장부 갱신 - 주문 101 승인, 낼 돈 결제 완료
+        P-&gt;&gt;R: 결과 통지 - 주문 101 승인
+        R-&gt;&gt;D: 조건부 갱신 - 승인 확인 중이면 예약 확정으로, 지금부터 5분 유지
+        alt 승인 요청부터 5분 안
+            D--&gt;&gt;R: 1행 갱신 - 예약 확정
+            SA-&gt;&gt;H: 5초 폴링 - 내 예약 상태
+            H-&gt;&gt;R: 예약 상태 조회
+            R-&gt;&gt;D: 예약 상태 읽기
+            D--&gt;&gt;R: 예약 확정
+            R--&gt;&gt;H: 예약 확정
+            H--&gt;&gt;SA: 예약 확정, QR 스캔 가능
+        else 5분이 지나 기기를 이미 풀어 줌
+            D--&gt;&gt;R: 0행 갱신
+            R-&gt;&gt;P: 환불 요청 - 주문 101
+            Note over P: 환불도 장부에 먼저 기록한 뒤 토스 취소 요청
+        end
+    end
+</textarea></section><section><div class="bar"><h2>architecture.md — 7. Allocation 뷰 (배포 인프라 — 단일 서버 실행 환경)</h2><div>
+<button onclick="cp(6,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqFVV9P2lAU_yonPG0JLDP6sPiwRESdiczOoj6UPXTQOTOhhj8PZixBrcYJm5qBEy0bW9jAxIdG64QEvxD33O-wc1uGHWrWB7g953f-_87tO19Mj2u-UfAFAoFoMqYnXy8vjUaTACu6_nYUYitqOr0ccwTqmp7NjEJcXUpp0aSDX0qpq28gEhR6gHT2lSt4PhFRsNrihsWMq5euUjxyZF7h5QpuVoGbNivm-Z4FAZiJTHhA88-nyXqrxAt5mJJkYIUma-x7AJFZWVb4dg136_zTEVZt1uxgq-ZBhMckhRl1oTo3ABt5tmf01FoyHk0OpDs-FpbmZaV7uc82bNaoejwtTk9O35WyiwWs5CkILxbp12M1FgoHla6dZ7_O8Os-SOMeXWhigXSWySzzlk6WZ0Uwci6OHsXkooI1AzcsLNSBWae8UmLn15RHv8v4ZZ_tlmBkZFjImFXCY5t9NlmjCE6wU4-3fuELYY_bhTAMUX3kdASvS3ho--HJVNAPIT32VkvBuJ5Y1dOax4145iRlXI3H18jqWSRC08IfWzQwv0gCf1XRMMXxgBUuActl_F32w01fuufX7Lsp0u63nvIdiDAmSZKC5RovFYVZRzQct44o4JQOlDc__ADOADowRJX6YU5TYxkQHTq1uxcdIJoIq7rBvp0B3zvj5eZgEfMzE5MKNQyP1qF7ZWK78tcldfh2aF5s8o060YpGcUiNB3ZhU1UDXkNBSXkg6ekMrYv8YgaGnghvlRb7TXZto3txSek-HDBamJ1RHoSCwD5agliGRb477GfTi3MoPMBl2iwIBJ7m3CEQC3LEGVclKHyfTuzavzqRo2lgm6o8aGHBvMGKtbuNPWnzk60bkGD-fcEmF4WGKOO-zkkOkGgnRk9NESY5Z949X3RyIMOP0d5hjR1GLMXqdbdl5dyZDeBuXOEXq3tOKJqBi6EDQQKivz0BraFj1Kdej5iAtQPc_ki1McsiuvgHGIE7R1gr351AbwXKBp5s9ldQdGm3TftAm_Dd4sdF-r9q4nYx57T0TheB3v44s_hq-IGuO75u0cbkSZoTt4Nn7o_Izr3kgG_mnSQb61RGTlyEXhL8B-jzgy-hpRLqclx8Ed5FfZk3WkKL0kvUF9deq9mVTNT3XsDUbEaX15IxUmVSWY0k2dW4mtFCy_R1UBM98fs_dDe0_A" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r6">렌더링 중...</div>
+<textarea id="c6" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    subgraph NET[인터넷]
+        STU[학생 휴대폰 - LTE]
+        UNIT[셔틀 GPS 단말]
+        TOSS[토스페이먼츠]
+        MAP[네이버 지도]
+    end
+
+    subgraph CAMPUS[교내망]
+        WIFI[학생 휴대폰 - 교내 와이파이]
+        ADMB[관리자 PC]
+        DEVB[개발자 PC]
+        SSO[학교 SSO]
+        FW[전산실 방화벽 - 인터넷에는 443 인바운드만 개방]
+        subgraph VM[전산실 VM 1대 - 4코어, 8GB, Docker Compose]
+            RP[Caddy - HTTPS 종단, 인증서, 응답 압축, 관리자 경로는 교내망만]
+            APPP[애플리케이션 - Go 실행 파일 1개, React 화면과 스케줄러 포함]
+            RULEF[운영 규칙 파일 - 애플리케이션 패키지 밖에 보관]
+            DBP[(PostgreSQL 18 - 외부 비공개)]
+            VOL[(DB 데이터 볼륨)]
+        end
+    end
+
+    STU --&gt;|HTTPS 443| FW
+    WIFI --&gt;|HTTPS 443| FW
+    UNIT --&gt;|HTTPS 443 - 위치 푸시| FW
+    TOSS --&gt;|HTTPS 443 - 웹훅| FW
+    ADMB --&gt;|HTTPS 443| FW
+    FW --&gt; RP
+    RP --&gt;|VM 내부 HTTP| APPP
+    APPP --&gt;|30초마다 읽기| RULEF
+    APPP --&gt;|VM 내부 연결| DBP
+    DBP --- VOL
+    DEVB --&gt;|교내망 관리 접속 - 배포, 규칙 파일 수정| RULEF
+    APPP --&gt;|HTTPS 아웃바운드 - 승인, 조회, 취소| TOSS
+    APPP --&gt;|HTTPS - 인증 위임, 토큰 검증| SSO
+    STU -.-&gt;|지도 타일 직접| MAP
+    WIFI -.-&gt;|지도 타일 직접| MAP
+</textarea></section><section><div class="bar"><h2>validation-report.md — 1. 유틸리티 트리</h2><div>
+<button onclick="cp(7,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNp9VlFPGlkU_isnNJvYBBpmBpPKQxMSH2oiqYpmH2Z8IDAIqYBRzG7TNEEdN6yQVVOogx0M7moV48Oo1NJE_9DcO_9hz70zXBG0CQl37jnnu98953xn5mMgVUzrgSgEQqGQVkgVC5ncUlQrACwXi--jkFpOrq3lUnwj-aG4XopCOrm0qmsF7r-0mlzJwvQcswPMvXs3P6bSf6u0VQZatejOibttLb7UCg92CIXewOyUStsNt9GhxtXisG1GxV2yczpimFfd7RrD3OnRww5tdZ-Kjqvkpuxc3z_vEVMdu8zMT9gSGN2ljcqIYUGlm5cY5P7Toy3TC_V8Zqe4x5Skkt0mXhqoWaGN-0VvNxyWVC0QmwyxFbgNC5yejT-yU-dP5GKbnNWCfO02mnSrxXLHLbUyWmDsbRDevtQCi49Pk1Xn2qZtizYx04d1p1cRB8riQBkenBCOHlwC3dpwt5Bj647-NIfBp-Q-RkRgRHx4YAVrNtyjCjg3Bt20efD0KDNFxSQ4tgH02iTfLgUtRUAq0PfoVpybO5DILa4bFXqw5wfBWDwIcQ_bR5_hODOSSo9t97Dmwc6I9LIV0P_usPjgecDE-G8g4RF42S7Z7HK-8QG-PqKsus066XTBsa9otS2AZQEsA92uu1UEtgyWNSnMUT3CxDapuTFIeBBcUZ0rmxyZAnVcoI77jYL09kn1OyiDVB-jzSj9cEWEKzA7x9yxJ7nUjvZBHkKYHuUTUZ1umSXYu7OgFRG4Ed4pVQt1QD5bj1lNC0wf1RPHPBal2SO3mKADG0WAf39hCNI6cb_87Z0xLyrFVsAUeGb5_tS6I8f40DbodRfc1h75hv1wdOmaxmDR_DPjHC-OZx52WeadHxb92fROiYsMsRW4tRo2OngDAcXkH-RFiMoNtYWPL6vEtt1dlikTowW-JPCx3-7rLEe0YqI4-reO_Z7gdWkbI03hQysP6drGGwtoWUDL_UySi3PyucLmgPN9j2VntAYxHh6T2FTjyefa8kBjgm-M8_1ah4mJV6gL33eYoI8lq_TolDbaOD46QsIxQTDGCfpX4I4oBLJrANk0yXmPnpWBT7hTFEybPY2qOcEhE1jE9r7z4w7obZ22N7yDEqKICT4rPA-GeNwCUjFI6x7CztWIShJSPzwiwiOcwq0F3mDecL-cEvurN2LZsAUcZMw8LBefHyaCSx7Li3oQ9MYF_jiw_sUXApuwN10UF5_vbLadlLEvnrj6AkdZwKsPitfDXhD1YitUOKbYNWxQSPUcp-5z4vYhsWUvOixJOMao0caKCFRZoMr-2GGDFxVANjvPzrNHfcY_BCb1DGSzkMktL0dfZDKpidREcK20WnyvR1_oYUVSJP8x9EcuXcpG5ZU_h6PzIlp_nUqJ6Ez4dSoc_lU0f5cG-Vstmx3cZ6M_yKZKkIs-m9cKgSAE8vpqPplLs0-bj1qglNXzuoYPWiCtZ5LryyUt8Im5JddLxcSHQgpNpdV1HXfWV9LJkj6Zw8-cZN7f_vQ_dCu9Ng" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r7">렌더링 중...</div>
+<textarea id="c7" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    ROOT([좋은 시스템])
+
+    ROOT --&gt; QI[정합성]
+    ROOT --&gt; QP[성능]
+    ROOT --&gt; QT[테스트용이성]
+    ROOT --&gt; QM[변경용이성]
+    ROOT --&gt; QA[가용성]
+    ROOT --&gt; QS[보안]
+    ROOT --&gt; QU[사용편의성]
+
+    QI --&gt; I1[동시 예약] --&gt; I001[&quot;AD-I001 한 기기는 한 명만, 한 학생은 한 대만 (H, H)&quot;]
+    QI --&gt; I2[결제와 요금] --&gt; I002[&quot;AD-I002 결제와 대여 상태 일치 (H, H)&quot;]
+    I2 --&gt; I004[&quot;AD-I004 요금 정확히 계산 (H, L)&quot;]
+    QI --&gt; I3[시간 처리] --&gt; I003[&quot;AD-I003 시간 초과 1분 안에 처리 (M, M)&quot;]
+
+    QP --&gt; P1[조회] --&gt; P001[&quot;AD-P001 주변 조회 95% 1초 이내 (H, M)&quot;]
+    QP --&gt; P2[화면 갱신] --&gt; P002[&quot;AD-P002 셔틀 위치 10초 안에 반영 (M, M)&quot;]
+    QP --&gt; P3[거래] --&gt; P005[&quot;AD-P005 예약 응답 3초 이내 (M, M)&quot;]
+    P3 --&gt; P003[&quot;AD-P003 QR 이용 시작 2초 이내 (M, L)&quot;]
+    QP --&gt; P4[관리 화면] --&gt; P004[&quot;AD-P004 대시보드 3초 이내 (L, L)&quot;]
+
+    QT --&gt; T1[외부 연동 없이 실행] --&gt; T001[&quot;AD-T001 가짜 연동으로 전체 흐름 재현 (H, M)&quot;]
+
+    QM --&gt; M1[운영 규칙] --&gt; M003[&quot;AD-M003 파일 변경만으로 규칙 반영 (H, M)&quot;]
+    QM --&gt; M2[배포 환경] --&gt; M001[&quot;AD-M001 코드 수정 없이 AWS 이전 (M, M)&quot;]
+    QM --&gt; M3[외부 업체] --&gt; M002[&quot;AD-M002 연동 모듈만 교체 (L, L)&quot;]
+
+    QA --&gt; A1[가동 시간] --&gt; A001[&quot;AD-A001 월 99.5% 가동 (M, M)&quot;]
+    QA --&gt; A2[장애 격리] --&gt; A002[&quot;AD-A002 외부 장애에도 나머지 기능 유지 (M, M)&quot;]
+
+    QS --&gt; S1[접근 추적] --&gt; S003[&quot;AD-S003 접근 기록 누락 0건 (M, M)&quot;]
+    S1 --&gt; S004[&quot;AD-S004 유출 시 영향받은 학생 산출 (M, L)&quot;]
+    QS --&gt; S2[위치정보] --&gt; S005[&quot;AD-S005 동의와 보관 기간 준수 (M, M)&quot;]
+
+    QU --&gt; U1[이용 시작] --&gt; U001[&quot;AD-U001 QR부터 3단계 이내 (M, L)&quot;]
+    QU --&gt; U2[목록 신선도] --&gt; U002[&quot;AD-U002 예약과 반납 10초 안에 반영 (M, L)&quot;]
+
+    classDef hh fill:#ffc9c9,stroke:#e03131,stroke-width:2px
+    classDef hm fill:#ffe8cc,stroke:#f08c00,stroke-width:2px
+    class I001,I002 hh
+    class P001,T001,M003 hm
+</textarea></section><section><div class="bar"><h2>validation-report.md — Module 뷰 Level 1</h2><div>
+<button onclick="cp(8,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNp9VVFvGkcQ_isj-tJKoLqNKlU8VDLGapFssAKRKh19uMBhI2OwMKi1QiQcwLKAxESB-CDgQktiuyLS1UCNK_KHbmf_Q2f3Dgx2VMTD7ezsfN988-3dM0ckFdUcbnC4XK5wMpJKxuLb7nASIJFK7bohklAPDuIRGVAPU9mMG6LqdloLJ2X-dlrd34GQR-wDrG341v0hhR-NWGeKnRG-nfDyBFzAG00sdID9dcmMOnamgO9unWCO8uzDAM9rYvmLVeKJ3xdSsFTnlTz8uBUEVrlkFzXatLYPsk8tyNWtLQX_7fKXUyz3gbDYaRNPdEoHczjGdhew0qYtXmoTvgB-c8J-H8inYwlb7tuQ4ufzexS8KOJ5Cbs1OvBTKLRFGD4nlZ7ghw6RNWr4YgDm9SdzWKRwc8L-yQNBYqVLy3Ifp3nsFwnDKaHPDGxdAW_W2dVoAWjegDewuerzK-y0yK5IkonNcSFV_Fa9m5RkCUW0zIlBf0Gmgd024B8l9mfVCayaJ0g2HLE37XsF1gKP1xXeGGOFuP9tsHNdyEH5Z8TTvDaojOhxRGRpEPcObwTWFGwX8VYH7DaoPp21ZkNnegZvVUXjrFDCws0D3M3NADEfjvnxWDCX8tGx1gj1IzBv2njbXDijJaN3C4_fq8wEPjNosrbswkmnA2Gp70xD8H47YtXXvGiQ4n0hyNdWax_twrKo9bj-c2hecsEYZExzXINgMOAEftwV8Ve6cNPlFCddu4zXo3xJIyACXG_Q6is7_vjJxrqy1BDwalXYm2Rq1c3JibSCaRTn_rVuCLhcPwjL3VleRHJzqYt43MvdJRB3uW8RFJeFvyst7NODrCjNshwS41-O0EyXArmFW9iq4_VHYTLWE463WmIkbYW81vlEGzl7sMslWK9t3kzIxA-tnxPDtLIlPQtS2hiwcMQLbWzSSKzO2TBPg35gb95siAvCG0ViCHitE9_cQmt3hblOV3hgMzeH9J7R--y9bldYJk9CWKpL8xNmnpXfw4zavNsZiHhantJr82Z6X6zPqTQHkpb4bIr1MrBakAYnRdkF3a6Ojr1FDelBTpEssRzwepbWuRmK8OjMfPJd7tViENlRk9taFGLxRML9RSwWe_Q05jzIpFO7Gi1Xvo-srNhL16_xaGbH_e3-bwsl5NztGlY4EU_uBjOHCQ2-WYH_K_RIFHI4wbGnpffUeFR8eJ6FHZkdbU8L0yLsiGoxNZvIhB3PRZqazaSCh8kIbWXSWY0i2f2omtG8cfoIqXt2-Pl_t8MKYw" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r8">렌더링 중...</div>
+<textarea id="c8" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    CLIENT[클라이언트 - 학생 모바일 웹, 관리자 웹]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph APP[캠퍼스 이동수단 공유 시스템 - 모듈러 모놀리스]
+        INB[진입점 - HTTP API, 인증, 감사 경계, 외부 수신, 스케줄러, 시연용 화면]
+        subgraph DOMAIN[도메인 모듈]
+            ADMIN[관리 - 기기, 강제 종료, 대시보드]
+            CORE[핵심 거래 - 대여, 결제, 이용자]
+            LOC[위치 정보 - 셔틀, 조회 스냅샷]
+            COMMON[공통 - 감사, 운영 규칙]
+        end
+        BND[외부 연동 경계 - 포트 5개, 어댑터 실제 / 대역]
+    end
+
+    EXT[외부 시스템 - 학교 SSO, 토스페이먼츠]
+    DB[(관계형 DB)]
+    RULE[운영 규칙 파일 - 요금, 시간]
+
+    CLIENT --&gt; INB
+    UNIT --&gt;|위치 전송| INB
+    EXT --&gt;|토스 웹훅| INB
+    INB --&gt; ADMIN
+    INB --&gt; CORE
+    INB --&gt; LOC
+    INB --&gt;|관리자 요청 기록, 규칙 다시 읽기| COMMON
+    INB --&gt;|로그인, 시연용 화면| BND
+    ADMIN --&gt;|기기 상태와 위치 변경, 강제 종료, 확인 필요 처리| CORE
+    ADMIN --&gt;|현재 규칙과 오류 확인| COMMON
+    LOC --&gt;|이용 가능 기기 읽기| CORE
+    CORE --&gt;|위치 접근 기록, 규칙 읽기| COMMON
+    LOC --&gt;|요금 읽기| COMMON
+    DOMAIN --&gt;|포트로만 의존| BND
+    BND --&gt; EXT
+    BND --&gt; DB
+    BND --&gt;|읽기| RULE
+
+    classDef changed fill:#fff3bf,stroke:#f08c00,stroke-width:2px
+    class INB changed
+    linkStyle 10 stroke:#f08c00,stroke-width:3px
+</textarea></section><section><div class="bar"><h2>validation-report.md — Module 뷰 Level 2</h2><div>
+<button onclick="cp(9,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqVWG1PG0kS_ist7sutNL7NBkU68SGSwVaCLoAXw0bRsFp5wSQoBCJidBfhSAYM8oJvIQoOhjWs2ZAYTuRuwCYxJ_OHpnv-wz3V3TOeGZvogpBod1dXVz311ItZ6pmcn0r39LGeSCQyMTc5Pzc987hvYo6x2fn5p31scjb14sXMpNxIvZxfzPSxqdTjhfTEnJR_vJB6_oSN9dM5Yy8Wf1YbAw8G48NjprPc4ActcdAQb5vORpNFGG8WaWffEtXcj-oS_SQfxvtNp7QnVg8Y_9cJt3bEQYuJ365w5ftRJq4a_HQHFw0mKnlxVTYYt8r2xTVzSnknb_k0RUmT3cjxD2ficJtU6MP03JRajA8PjplibcfZzLF7iSTjmye8tq2lkoND7pnaZ2Kzwv99xqsFuIGnYJBtVbhVMehE7Fpi_xR3Q_5HEwlT_Lfq_LMlNo4ZbvKtPVEoQyWz65eiUpWXN46dtQqBAo_fFPjvZ3K1Lm3fOPY55em999PgsClqeXG4JqrbPgnpemLQvD82lqAFtCo4DeaBERYfH7s_9NAUB03xAaj_p8nfHIvfTsTbBi4nkyNM5JtiDVCL3Y9OqQrI600IM7FehAMdymKA3doWK2cMcbHreQKqHYb9HXHxkWEJIJjdtPjRQUjDaHzgB1PsNfmnHANUYrPq-rFelSBeA_VzWKOio3gQ0pEcuB-PmZAWrZw4zhOihO4pXmNitcCPKozXivATFgCYC7AQO8UcrJbhtK08E42CXQf3qiXY7vKNPtUbzCkW5U1tH1_esK9yjNyu5aDvc0Vc7YE3x1CFoF9DNmRgLD40Ynq8Yc7eDj9tSErlRA2mHFXszwSy4e4oG4V17VPkMTlAjdjIUBTk4Ft5pArFSbEqZICPSdHYEORVjEJSMqK-Y7KwaeGX8TfnANOFhcFvQEPWlghK8ccaf1c0JKRIm3qDv0GeOHslsgepChowcVHufDDgUsjOgZHROGrDpdgEtc4tfljuYu0olRt6dtdnrFhddlaB6kkT0YLN5YIoXRMJ7YtTg7ISMZCVhK_gr12visP3oEEVK4MoazcL2M2LFavLi4noI1MzCBxbaTG-VfA4Rd5vgUuH70FnQ1Osi5LxZHzUVIZQmkTkcwRogHZUPA6o5p02nN2CxvMrEHwwMmC6AZMau1iSvD_uVcUIE5cVIrhXbLfywjqVAK4ud7n8_Xh89JEpjixnv0hooFaDfOANUpGvronVz4aOidjL6Qz-KgYMDY2Ai_VLZ_2yG1XHYyjpuvrA-Opr-3NLVxkK-7LzFnFdscSnSjfqjD-IJ02x34Cgm8OoOrsFylB-sQMQEFZVI5wySu-Zl-n1BvID8NQKSARe-4XgBULueawfGzmQ4Eu-ds_mez_1D8e8crhrybIp62pIV4LK-NKSruLO1hn67KtXIRlwdWlJU_MGkeQY0gx6pL0o8TfJDTz4G6RQKlHhbxAhQCETALS7aBRtxpSt5m2DF1-r9ipQP2HntzJrdj-GG83YSDLpJp7_mtsmgrfps1M8YeJdCz0zrAs9i2Lkagkfw1dTuxo00G3d3zJnrUjrjXA6RgkEUzsfMLNYpNGm-02PC96CAEIjty-3aalFJQTKX-fXMk0XJy3RdFsynPozaAmrnXIJn77R-9KiUFSkMfp8KJowef6Y1F3kqbJTBUML9qYbGtJYJHKXNtVOtGNHyfwlcjerupzqQlhti3wFvTcrW6D_9v8nSyslG26VWcmiG6Q0T_AHPT2ryNNhqPLUWc3JmbO2jPqhB5YsgdKeGsnVrFdI82L9KCvHFm90VApd5t0kSEZIVQHr9IDjCmqIaAIifOWspvfkWirwgSDrQIeAaidohAcif250byRZ2YU6rqpuaWD8vqFFZmXT7XxSp-bGlZxjaK5cOdWBIDMfdb70rsXrqHKyfRjsDiYw1IsGry1nVWfpfCM0WGbl_OmKxTQnaYAJ7mVVT8iqjqHTAnArMyT-lKJqXoGXTrnpM7ktKSOblT1Tx54GTxUS2ep9t9pH3QdMNVP6wfTd8M-Z3d_rvQV9aECYOoOTZ1Y1trD87bZ4eCL20HbdHVaMD7FGxcnPmrakCrYbSUTGviQX98r8U8GHCRY69yRLKEc06oabDej0SEwaJuRQh3xm0IX-65TIwyaqqap9KIIBJlLU3Vh3Tqxy_tBjYT2HjhqaXburCk6w9nlDT7E-lyR0KmhynKMBnm-890ZRNyaedt8F_zcaT7Id7Da8Mg3bhcU35niU9gGMHEh49qmvB0oNldmq_n6Q1a0_-JTs8yFV3o5njxqR3W9OAcL5vFNztPMaE2UlIOPD1z9WyeQoH_P35W6X5FJdUp3UxUuOHV7dpKFCNQJJmmB9VAU4cNquS7H-0JEPHpoIQqceKrLjhw6VSW2DAKPXq6JuG2DtphTVpcurZUondvzOyX_JxNLTbPJJau5xeopNz8zO9v1penq69-dp40VmYf5pGh9v_XXy1i39MfL3manMk77bz__hUyHbpSFLgyHjZShwtVolOTsz9zSZeTmbZrfvGL3fGb232Zde6KUXegzW8yy98Cw1M0X_WFqa6Mk8ST9LT-DDRM9Uejq1OJuZ6HlFYqnFzHzy5dwkjjILi2nsLD6fSmXSsZkUBuFnevvV_wAGwjQj" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r9">렌더링 중...</div>
+<textarea id="c9" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    subgraph CLIENT[클라이언트 - 브라우저]
+        SWEB[학생 모바일 웹 - QR 카메라, 위치, 반경 필터]
+        AWEB[관리자 웹]
+    end
+    UNIT[셔틀 GPS 단말]
+    SIM[셔틀 단말 시뮬레이터 - 개발, 시연용]
+
+    subgraph APP[캠퍼스 이동수단 공유 시스템 - 모듈러 모놀리스]
+        subgraph G_IN[진입점]
+            API[HTTP API - 학생, 관리자]
+            AUTHMW[인증 미들웨어 - SSO 세션, 역할, 본인 소유]
+            AUDB[감사 경계 - 관리자 요청 자동 기록]
+            RECV[외부 수신 API - 토스 콜백, 셔틀 위치]
+            SCHED[스케줄러 - 목록 새로 만들기, 결제 대사, 시간 초과 정리, 위치정보 파기, 수신 끊김 감지, 규칙 다시 읽기]
+            DEMO[시연용 화면 - 가짜 로그인, 가짜 결제창]
+        end
+        subgraph DOMAIN[도메인 모듈]
+            subgraph G_ADMIN[관리]
+                ADMIN[관리 - 기기 등록, 위치 지정, 강제 종료, 대시보드, 확인 필요 처리]
+            end
+            subgraph G_CORE[핵심 거래]
+                RENT[대여 - 기기 상태 머신, 예약 자격, 이용, 반납, 고장 신고, 요금 계산]
+                PAY[결제 - 낼 돈, 결제 시도 장부, 대사]
+                USER[이용자 - 계정, 위치정보 동의, 면허 확인]
+            end
+            subgraph G_LOC[위치 정보]
+                SHUT[셔틀 - 최신 위치, 도착 예상]
+                QUERY[조회 - 메모리 스냅샷, 기기와 셔틀]
+            end
+            subgraph G_COMMON[공통]
+                AUDIT[감사 - 접근 기록, 영향 산출]
+                RULES[운영 규칙 - 허용 범위 검사, 현재 규칙 보관, 마지막 정상 규칙 DB 저장]
+            end
+        end
+        subgraph G_BND[외부 연동 경계]
+            PAUTH{{인증 포트}}
+            PPAY{{결제 포트}}
+            PSTORE{{저장소 포트}}
+            PCLK{{시계 포트}}
+            PRULE{{운영 규칙 포트}}
+            ASSO[SSO 어댑터 - 실제 / 대역]
+            ATOSS[결제 어댑터 - 토스 실제 / 대역 실패 주입]
+            ADB[DB 어댑터]
+            ACLK[시계 어댑터 - 시스템 / 테스트]
+            ARULE[규칙 어댑터 - 파일 / 테스트]
+        end
+    end
+    SSO[학교 SSO]
+    TOSS[토스페이먼츠]
+    DB[(관계형 DB)]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도 API]
+
+    SWEB --&gt; API
+    AWEB --&gt; API
+    SWEB -.-&gt;|시연 모드에서만| DEMO
+    AWEB -.-&gt;|시연 모드에서만| DEMO
+    DEMO -.-&gt;|가짜 로그인| ASSO
+    DEMO -.-&gt;|가짜 결제 결과| ATOSS
+    SWEB -.-&gt;|지도 타일 직접 요청| MAP
+    UNIT --&gt;|위치 전송| RECV
+    SIM -.-&gt;|대역 위치 전송| RECV
+    TOSS --&gt;|결제 결과 콜백| RECV
+
+    API --&gt; AUTHMW
+    AUTHMW --&gt;|로그인| PAUTH
+    AUTHMW --&gt;|계정 생성, 동의, 면허 확인| USER
+    AUTHMW --&gt;|예약, QR, 반납, 고장 신고| RENT
+    AUTHMW --&gt;|결제 승인, 미납 결제| PAY
+    AUTHMW --&gt;|주변 조회, 5초 폴링| QUERY
+    AUTHMW --&gt;|관리자 요청| AUDB
+    AUDB --&gt; ADMIN
+    AUDB --&gt;|기록| AUDIT
+    RECV --&gt;|콜백 - 확인 신호| PAY
+    RECV --&gt;|위치| SHUT
+    SCHED --&gt;|대사| PAY
+    SCHED --&gt;|시간 초과 정리, 파기| RENT
+    SCHED --&gt;|수신 끊김| SHUT
+    SCHED --&gt;|30초마다 다시 읽기| RULES
+    SCHED --&gt;|2초마다 새로 만들기| QUERY
+
+    RENT --&gt;|동의, 면허 조회| USER
+    RENT --&gt;|미납 조회, 청구, 환불| PAY
+    PAY -.-&gt;|승인 전 확인, 결과 통지 - 대여가 구현한 인터페이스| RENT
+    ADMIN --&gt;|기기 등록, 위치와 상태 변경, 강제 종료| RENT
+    ADMIN --&gt;|확인 필요 건 처리| PAY
+    QUERY --&gt;|이용 가능 기기 읽기| RENT
+    QUERY --&gt;|셔틀 위치 읽기| SHUT
+    RENT --&gt;|반납 위치 접근 기록| AUDIT
+
+    PAY --&gt; PPAY
+    DOMAIN --&gt;|모든 모듈| PSTORE
+    RENT --&gt; PCLK
+    PAY --&gt; PCLK
+    RENT --&gt;|요금, 시간| RULES
+    QUERY --&gt;|요금 표시| RULES
+    ADMIN --&gt;|현재 규칙과 오류 표시| RULES
+    RULES --&gt;|파일 읽기| PRULE
+
+    ASSO -.-&gt;|구현| PAUTH
+    ATOSS -.-&gt;|구현| PPAY
+    ADB -.-&gt;|구현| PSTORE
+    ACLK -.-&gt;|구현| PCLK
+    ARULE -.-&gt;|구현| PRULE
+    ASSO --&gt; SSO
+    ATOSS --&gt; TOSS
+    ADB --&gt; DB
+    ARULE --&gt; RULE
+
+    classDef changed fill:#fff3bf,stroke:#f08c00,stroke-width:2px
+    class DEMO,SCHED,QUERY,RULES changed
+    linkStyle 25,31,32 stroke:#f08c00,stroke-width:3px
+</textarea></section><section><div class="bar"><h2>validation-report.md — C&amp;C 뷰 Level 1</h2><div>
+<button onclick="cp(10,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqNVm1PIlcU_is39EubDA1qumn90EQX05r4tuKmTaAfWBiUiGAU0pplE9Rh4wKpGqGCO1BMcZGNm44KOib4h-ae-Q89Z-YCA7abEiMM95znPue55zmX165QIiy7JpnL7XYH4qFEPBJdnQzEGYslEuuTLBQLbm9HQ9YXwZ1EKjnJwsHVLTkQt-JXt4Kba2xumdYZm17-yc_1Aq924UyDeoa5mVmqwH6VmZUib7UlZr6tQ67BjBtcVkF7lJjRzvAPV1A7EjGUU-yau1cMOiovZNg43Ki_2PgvF2ZX_JAtmvkM-2HJx3j-kjePcNFe3k69svksLS8-90OpbhYLhN3NQLUN2TICK_xcBUUnDm42Zmg9ZHrNLvihqUAtC_UjXP1xZWWJgaLyG0ViUNXhQxXfcw2Cayj8zyt8yqtwqsFZS3B3gPW5eBfnpxCZHyq8VUQYxj9e8pMDRyi9przzflsJ3Fl8oL0fFNxxJPb54vKM3yx1IH_FjGuN18qYg0rBKVKylSXCbeRFsv4XzBxppCrwUGZQL_FbUl5o20-RGJImwkQn1-D7Wdi_f0IHqd92zLcdoq4dwR7S0jV-XsX_SOSsDeVdZtyr8FD5VzJyPDx4mF7w-qGi8ztkcarxwwpW9GjcKoQtSvP5FqU-3h9tXjg2FU3gWVj2R--0_0vvtDhBStc1_INKZkQrBrUL3M4h2QhpqVcV9o5xr38ltpr5eaXPFPsg1zCzKjWv1eHm72WE45dd0OsSmcDoHBFxkbv8cm7GP6yMWShAtSvW56eW_FxpEARyh2YG26ff5ugy5nZ_n6YG9SHVItx8ckP1mOc7EvsG2gfMPGzz5i6RsdoSYRieL8IzXirwZiGNvT6M1ZPCanOGx83z1u71d2ZOT1OtjvivMcHmxMz9DMFCcxfqx2niPXCqg6R5rKNGZDkP8eN_68iCwV9dPJEBGdzFyoH3D-b7rEW_RI6BfN0s63acHTm7YAdW9SFLY7sgIMNguFPTZKr_Hy7ZteCZ6WyM3ylpy2efzYfqo9XiTwHGqUo05ccW2oDB_gEmMSyZnzSsitF7Q8iDIWgfpzCQE3LCY2OKdqHzyauCAnEdLtVuVST8dEilyWN2MApkb9-3hu0B7JYM2k7qHYBZUpAXg5sysnQK0wMwyzg3rwQ34xYbotzgF2WR76CHhQsprX0MLcNzF8KajmJ6-PTJrkcr870WE_Oqp05vCIyK0N_lrGjoB0_X7Zk81PiW7NKwGfuJlmDCAAteR1_jEbeu-cm1uYejUtxXz-wWL2Ss1IFzROIINE2CYS19L-bEKjmgrJgVrLt5jDMwjTNtRBcKRofymgq1T3TFYYPc1kGtM7pfS3iEcK4Z122aUoZ2jU6SxLwTIg4we6IRJNaV1UGhYHEjdFTMFfo7ecw7csSYhLsinisSwKZp4Q3SPKBh0XxH1wzsD66CegaZ2Fg2mvVbwytHWGgtGF-VwywSjcUmv4hEIhOvItJ2ciuxLuOj59uQxyMe3b9Gw8m1yfHN3xwQaAKJqhEw9kosGl_3JXdiMhsbl8aeSWPfSeMe9jnQCQJ1Scy1IW9tBKNh-pH0OuBKrskbcgAfAq6wHAmmYsmA6w2FBVPJhG8nHsKl5FZKxm9Sm-FgUvZG8QdTcEN8_eYf1OWH3A" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r10">렌더링 중...</div>
+<textarea id="c10" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    BRW[브라우저 - 학생 화면, 토스 결제창, 관리자 화면 - 피크 최대 2천]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph PROC[애플리케이션 프로세스 - 1개]
+        IN[진입점 - HTTP 서버, 인증, 스케줄러, 시연용 화면]
+        subgraph DOMAIN[도메인 모듈]
+            ADM[관리 - 관리 서비스]
+            CORE[핵심 거래 - 대여, 결제, 이용자 서비스]
+            LOC[위치 정보 - 셔틀 서비스, 메모리 스냅샷]
+            COM[공통 - 감사 기록기, 운영 규칙 서비스]
+        end
+        BND[외부 연동 경계 - 결제, SSO, 규칙 어댑터]
+    end
+
+    DB[(DB 서버 - 기기와 대여, 결제 장부, 이용자, 운영 규칙, 감사 로그)]
+    EXT[외부 시스템 - 토스페이먼츠, 학교 SSO]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도]
+
+    BRW --&gt;|HTTPS 요청-응답, 5초 폴링 - 화면이 보일 때만| IN
+    BRW --&gt;|결제 인증 리다이렉트| EXT
+    BRW -.-&gt;|지도 타일 직접| MAP
+    UNIT --&gt;|HTTPS 푸시 - 10초 미만 주기| IN
+    EXT --&gt;|웹훅 - 확인 신호| IN
+
+    IN --&gt;|인프로세스 동기 호출| ADM
+    IN --&gt;|인프로세스 동기 호출, 타이머 1분| CORE
+    IN --&gt;|인프로세스 읽기, 호출, 타이머 2초 - 목록 새로 만들기| LOC
+    IN --&gt;|관리자 요청 기록, 타이머 30초 - 규칙 다시 읽기| COM
+    IN --&gt;|로그인, 시연용 화면| BND
+    ADM --&gt;|기기와 이용 변경, 확인 필요 처리| CORE
+    ADM --&gt;|현재 규칙과 오류 확인| COM
+    LOC --&gt;|이용 가능 기기 읽기| CORE
+    CORE --&gt;|반납 위치 기록, 규칙 읽기| COM
+    LOC --&gt;|요금 읽기| COM
+    DOMAIN --&gt;|결제 요청, 규칙 파일 읽기| BND
+
+    BND --&gt;|HTTPS - 멱등키, 최대 60초 대기| EXT
+    BND --&gt;|파일 읽기| RULE
+    ADM --&gt;|SQL 읽기 - 현황 집계| DB
+    CORE --&gt;|SQL 트랜잭션 - 고유 제약, 조건부 갱신, 장부 기록| DB
+    LOC --&gt;|SQL - 노선, 셔틀 최신 위치| DB
+    COM --&gt;|SQL - 감사 추가 전용, 마지막 정상 규칙 저장| DB
+
+    classDef changed fill:#fff3bf,stroke:#f08c00,stroke-width:2px
+    class IN,LOC changed
+    linkStyle 12,16,19,20 stroke:#f08c00,stroke-width:3px
+</textarea></section><section><div class="bar"><h2>validation-report.md — C&amp;C 뷰 Level 2</h2><div>
+<button onclick="cp(11,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqVWP9PGkkU_1cm3C93ueVi1V4af7hEi2mbWLWs5nLBy4UKqKlio5i7pjQBXRsq5NRUKtjFo1ct0tjcKqBrov_Qzuz_cO_NDMuylYrEsMPumzfvy-d93ltf-qYXI1HfAPH5_f6p-PRiPDY3MzAVJ2R-cfHZAJmeDy8vz03zG-EXiyuJARIJzyxFp-JcfmYp_HyWjATxOSHLK0_FjaFgyM4X2VqJUDNHS5dsz2DlFPETe-fSTh8T1tBpLkV62an-u9iKH3XyUXObXdyh1TpsYJUU3dQUQj9X6YeSQlghw_JXCnkShHtGga5WFWLVymz_kLBsGVYufRO_PhoN2a_LbOOAWKdggc6MK_k8Go-IxSAcatVT9NMx299qM1dKTo4-mgix9R07myIPxlVCs0e0sgUPPT6PB8fuh1i-bO_kUNllipXqbL0ALmv0g840E83wkzuW4fbZ2f7gDzCWVTS2v87KWy4J_DycmBgP4Rdhmk5PNfIjYSWTfYL4_mfStwfs_RF7V_dsUu8_HA6E4FS05UCj_xzD8b2snnGC2deDv6xznV0UFXKHnmkE0sJWj1kxRVg5D354dAaGH4-FWFZnuwbbq7bSZBkpVtEJOGqdm2Ca0rzjjXtb7D0BGAw8lqnwnAoPVPmEB-BCA6-6UHh_LDgMiGqw7DGxTgy6X_AoDg6PTqgh9Hn3es34GR_8DU7nfnSUmVSHg2oIM75XRRzdxsoRxI2usYsCj3ntqzw-nAQjJQI7GaCODo6HaHWHfj7iUdo4oGvrbO0cc2Ma8AelwzV0FTbIQ61hv2548zAZCFnGFgAElQKE4Nsb0cmRYTB2r84KaYmsls1IAAVA-LF8wkoAuKbNbBfKr1aHNHdh4tAoILto0jOIyK5BN4sAtCurpnmsmRhT1UEnd-_qNLdta16TVXVsMARfHQXQJ9AinblGyLGSL8QyMBT6PjDUrNdmFrCwBNwU0jRr_xDcgPQ0wQNLd_iwlHjIRXH9IM9F1yS52X8XYDM9umRmGSlz44JXIPtg2Hs5uJ4fsdd4fX9hv1-X28Ff5FqrsYVLeRMd9eTOzuVY6VI-f4wY0w7wMPBJULNDhMDexO__JYk0pYILO-z0i5-Vtmm2gUbdxNtJTnLXqbqLJGVv1mkljQDilAMmIFjANELzOVrJXbcdQEWz3NryG3vDTPKGIKMHKy7TTAJn0ySPqkeCaSdQDMSjDF36eEmPTXqasQvmV8f_hDt5gIi9lkI7WSXNyttJDKLTeToF7Hp1nHYJVstbWG0htNBx5GSXxu5EcSVkvdSd5AXRQUqGCy5W7VKEa7DVJl3u2NsmGIH9jvcYbFOVHIYMisDtHWoQYebo5AnOgxWICldchTDvgFy4ZLa1VSAA0AvkYrIzPSlo_TZbsD4lEGTxoMGrVXk3yXvAbRXWNKBzBe-zUgGu1bq9m5HuJUXHuEElK13xcCG53y4CvGfc1mBnChJYTPK-61FyLUxw5cq9p1QUAjRlpw0IZooXGYg3M8ozxbeqT0YICNN9ne1_wbnJz_lBLxOcH5A6gM-skzpSvmWcADwAzkNeLTf5KNPqUOPpF6sBVGwXC_Qs407zLVS251eobssvapV16U3wlU6NE4ezwVVNAkSRNQaxawCPtGFa6JMxAwNWgQQ3M62GktWRdkSHbgWJG9Tc1rrdVOauZb50JbRzT6HVE_r2xF49UJoz_c-i3nMpjlzBp5KdAE2Cc3krJLBRjPR89uEj51raXgMqqqWgm2Pfy3N__l2nH3NtEXBUSbKw8xpgFtJZAOy50-gIYqhEOYkhxC4CCirbUKQiFBLIODILxUja0FNNMRb75WDs1v0NYUiBZUCHrGcwhWKSVrCX8qC4HPmWjkwBQE5oesO6SPEZAGHgKuzr9oqJ3t_s3liGWd3hET6ctVq92hWX4vDj3SOBV8lgi6u8QQ8hd868V05BX1c4AmEyc1vgVCxqFbbzAaPNxJsq0Mkj5NwyAfgi3G3-IWV2sxkalQ7b2_Y6oOm4t22KxZfSA3pYcHR0Tk-vyI54_wK4Z0A3hDEHr3Aeou_Cfj4v4nsW3TiU42U7tm5WId8peAG2YwuX7lSvm0wr8yJHUDZ3tCrHaRDeLuLwELw8eBMrBkGp7WtBWLRq92wHPEWCBKfdB_N_UASiMTI9G47PRCMkNjc_P_BdLBbrexpTlhNLi8-i8LPn3nRPj_zp_3Mukpgd6H3-l0sFn3UUnjSFR07qEyLzc_FnauLFfJT03lF67yn9vUp_n9Lfr_TfJd86ow_P8CnEtxBdWgjPRfAfLS-nfInZ6EJ0Cn5M-SLRWHhlPjHle4Vi4ZXEovoiPg2PEksrUbiz8jwSTkQDc2F49VmQt1_9D4B9Ltw" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r11">렌더링 중...</div>
+<textarea id="c11" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    subgraph BR[학생 브라우저 - 피크 최대 2천]
+        SUI[학생 화면 - 지도, 목록, 예약, QR, 반납, 고장 신고]
+        TWIN[토스 결제창]
+    end
+    AUI[관리자 브라우저]
+    UNIT[셔틀 GPS 단말]
+
+    subgraph PROC[애플리케이션 프로세스 - 1개]
+        subgraph G_IN[진입점]
+            HTTP[HTTP 서버 + 인증 미들웨어]
+            SCHED[스케줄러 - 2초 목록, 30초 규칙, 1분 대사와 정리]
+            DEMO[시연용 화면 - 가짜 로그인, 가짜 결제창]
+        end
+        subgraph G_ADM[관리]
+            ADMS[관리 서비스]
+        end
+        subgraph G_CORE[핵심 거래]
+            RENTS[대여 서비스]
+            PAYS[결제 서비스]
+            USERS[이용자 서비스]
+        end
+        subgraph G_LOC[위치 정보]
+            SHUTS[셔틀 서비스]
+            SNAP[메모리 스냅샷 - 기기, 셔틀]
+        end
+        subgraph G_COM[공통]
+            AUD[감사 기록기]
+            RULES[운영 규칙 서비스 - 현재 규칙을 메모리에 보관]
+        end
+        subgraph G_BND[외부 연동 경계]
+            TOSSA[결제 어댑터]
+            SSOA[SSO 어댑터]
+            RULEA[규칙 어댑터]
+        end
+    end
+
+    DB[(DB 서버 - 기기와 대여, 결제 장부, 이용자, 운영 규칙, 감사 로그)]
+    TOSS[토스페이먼츠 - 승인, 조회, 취소, 웹훅]
+    SSO[학교 SSO]
+    RULE[운영 규칙 파일]
+    MAP[네이버 지도]
+
+    SUI --&gt;|HTTPS 요청-응답 - 예약, QR, 반납, 고장 신고| HTTP
+    SUI --&gt;|HTTPS 5초 폴링 - 화면이 보일 때만| HTTP
+    SUI --&gt;|리다이렉트| TWIN
+    TWIN --&gt;|결제 인증| TOSS
+    TWIN --&gt;|성공 리다이렉트 - 주문번호| HTTP
+    SUI -.-&gt;|지도 타일 직접| MAP
+    AUI --&gt;|HTTPS 요청-응답| HTTP
+    SUI -.-&gt;|시연 모드에서만| DEMO
+    AUI -.-&gt;|시연 모드에서만| DEMO
+    DEMO -.-&gt;|가짜 로그인| SSOA
+    DEMO -.-&gt;|가짜 결제 결과| TOSSA
+    UNIT --&gt;|HTTPS 푸시 - 10초 미만 주기| HTTP
+    TOSS --&gt;|웹훅 - 확인 신호| HTTP
+
+    HTTP --&gt;|인프로세스 동기 호출| RENTS
+    HTTP --&gt;|인프로세스 동기 호출 - 결제 승인, 미납 결제| PAYS
+    HTTP --&gt;|인프로세스 동기 호출 - 계정, 동의, 면허 확인| USERS
+    HTTP --&gt;|인프로세스 읽기| SNAP
+    HTTP --&gt;|인프로세스 동기 호출| SHUTS
+    HTTP --&gt;|인프로세스 동기 호출 - 관리자 요청| ADMS
+    HTTP --&gt;|로그인| SSOA
+    SSOA --&gt;|HTTPS 리다이렉트, 토큰 검증| SSO
+
+    RENTS --&gt;|SQL 트랜잭션 - 고유 제약, 조건부 갱신| DB
+    RENTS --&gt;|인프로세스 동기 호출 - 미납 조회, 청구, 환불| PAYS
+    RENTS --&gt;|인프로세스 동기 호출 - 동의, 면허 조회| USERS
+    PAYS -.-&gt;|인프로세스 콜백 - 승인 전 확인, 결과 통지| RENTS
+    PAYS --&gt;|SQL - 낼 돈, 결제 시도 기록| DB
+    USERS --&gt;|SQL| DB
+    PAYS --&gt; TOSSA
+    TOSSA --&gt;|HTTPS - 승인, 조회, 취소, 멱등키, 최대 60초 대기| TOSS
+
+    ADMS --&gt;|기기 등록, 위치와 상태 변경, 강제 종료| RENTS
+    ADMS --&gt;|확인 필요 처리| PAYS
+    ADMS --&gt;|SQL 읽기 - 현황 집계| DB
+
+    SCHED --&gt;|타이머 1분 - 대사| PAYS
+    SCHED --&gt;|타이머 1분 - 시간 초과 정리, 파기| RENTS
+    SCHED --&gt;|타이머 1분 - 수신 끊김 감지| SHUTS
+    SCHED --&gt;|타이머 30초 - 규칙 다시 읽기| RULES
+    RULES --&gt;|인프로세스 동기 호출| RULEA
+    RULES --&gt;|SQL - 마지막 정상 규칙 저장, 기동 시 읽기| DB
+    RULEA --&gt;|파일 읽기| RULE
+    RENTS --&gt;|인프로세스 읽기 - 요금, 시간| RULES
+    SNAP --&gt;|인프로세스 읽기 - 요금 표시| RULES
+    ADMS --&gt;|인프로세스 읽기 - 현재 규칙, 오류| RULES
+
+    SCHED --&gt;|타이머 2초 - 목록 새로 만들기| SNAP
+    SNAP --&gt;|인프로세스 읽기 - 이용 가능 기기| RENTS
+    SNAP --&gt;|인프로세스 읽기 - 셔틀 위치| SHUTS
+    SHUTS --&gt;|SQL - 노선, 최신 위치| DB
+
+    HTTP --&gt;|관리자 요청 기록| AUD
+    RENTS --&gt;|반납 위치 기록| AUD
+    AUD --&gt;|SQL 추가 전용| DB
+
+    classDef changed fill:#fff3bf,stroke:#f08c00,stroke-width:2px
+    class DEMO,SCHED,SNAP changed
+    linkStyle 21,28,42,43,44,45 stroke:#f08c00,stroke-width:3px
+</textarea></section><section><div class="bar"><h2>validation-report.md — 시퀀스 다이어그램 (시나리오 A)</h2><div>
+<button onclick="cp(12,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqdV91uGkcUfpURV60KkknqSuUiEpYvLEWyqI2UG98Qe5tainFKcKUqioRhGxFAtR0bGzu7KVFwDBFVsL1OcEReaGf2HXrOzOzsLLtu0nID7Hzn_5zvzD5JrG6uGYkMSTw2ft0yiqvG_HrhQamwsVIk8ClslTeLWxv3jZL4_6hQKq-vrj8qFMtkOUsKj4nXPmY1m2SJd3xAB04MbE6Dzd0Iy9_jsGdd1ugR92LEuhYbfY7iFhC2kM_nCDMtemGS7wizx-ytTej7Md3vsZd9dhijfwnlaKvCjoZc8toEQ1FYDmHC_L_B8lkdd-jQ1p5njmKCRxhoYJMK65n0r2EMZJF7Njig7_r07RDRtPYHq32MQucROT8nI4_xKkih92eH2Q7tT9i4u1IU0MXNskE2fzNKZClD6N6uXxQ0DP9Yp87anwl7teteDEDNlXs5ISme1uogSZhlsusOoTvHzO4kwWHHO6orH4h7PoLn_LhpsaNd4o4AWCFe9ZReOnTfInfT0oQQws9yNnXnzkJGmT45YBd_AzBALABgSQFSqt2SClUyVsuk9OD-N7dmZ5Pk1ve3kyT9Y_rbQMUSqJgHFU3LHZmEnVVo1ZIKmW0Sum3TquNedgmr1ZUn3Qp7dQr2ZImhcdzxKElu0w-gwuqClsDAfEo6yYXobl_zE2rVZd1dATaKa3Ks_B88CXP_Mwlz_z0JsigyPEgJ3TGjgUAyIEaCIwg5sib0tYX1pR8qYBzb6v1YxgXBToUmjMmIOAbM9LxWXw8HjpfnoAdHA3dcJ7TZo6djGRWol4F6h3XWuKLNOpxDv70b0Nc2BHDOml3N5lfEv4zmFjO-CigzBkTPWkAXUFWI6RZz6vQMDUmJRZlx22EnAzBaoY1TAliEM_szfAkgjxR1303zXvpUkVamsoLpz2XI7RnePycHGDZU2b2ShJAT5aHVCUxQHQfP5xZeIjSNrkP230zocEzSMzBMvQrQk6pAzu9ChdBc1IphnruXV8kITBQlmwm4l7AjR6QnwPoT0K7zEedQmTIc5fy9kDx0ys6xOM7fw-OMCotTtjxKSUnJ4-zYpG9amhh3Hr0mwI9QI9Tbfe41xiHX_DB4olnjGrRBijtIqVFYTuZKwrom7KU2_kzF5E_Qx-uRe-7gCIgWnOaGIDHg3cDxVUu1rLcn5ggSf2WBBJnVmUSywsMy18JHAGmqHx3NGe_weWgIVIlziiCws_0Eqs5YCKLlBOO1O2ADHG4wuzU9m9mM1n_AmsqjoZpI3Aw7dSQTeg2NBTuiA2MyrdJ4-NhQmYlGk_6KaCBH3klfj0bUA5hWL4Y-GDxANRi-UD47lYLgOJ8V3Rk6nmp8Ojin--detReIBQsVZMXepY0DpYX3MRTc3qPNK0whNXvQtexly9sewvzAGucd4LPOF0ncL-Qs0BUkWzYJLgTVZTdXMsCE7mAyfJHyH2ZAM_FqsB1M1jbZy1oMuwdR55KqEDzumBIQ9-MY2h0Jlw8MUhu_6Jh-14dVLmcIn_AWSfOueTNRXOtTOfiJ97jqkC-Ww-dfnTzRN75nUBBc-jxklUzccw7OunfSigl93m_NKY4ItZg4Ezpi-CTUbzpWO06F2jXUyVrPZZN5nzRh5AndhXaqbXs1i9oTpCC57FXjYhGERr6rIM1NK24UdAqNTNEXRo8LJf1FplhEo3SNfmU_wFUTeSNGUfQSF2XhKNFKAhb0gc-7bUW-Z8DVdZCH23qYgn1DSMIhGgiBdRK7gcjQJd10WMC_8c7yQdtx6Nk2MmlV-SsqGBYK3_8EItI0epbCQO2-Ermy3uypujfcDFEUE8IkyU9L_J3n04G8OQVSfB_M6juuI69V9HTiXy29FxV4pYJStuKdjt2B2i3LO-7QD_U4Fg_DNSLzhfCuJdob7zf4-tStyMuX14ZV_6Lnv6Kyj332rBUZH0UX_EciSRIbRmmjsL6Gr9hPVhLlX4wNYwX-rCTWjJ8LWw_LK4mnCMM37eXfi6twVC5tGfBk69Faoey_jsvHT_8B4xsVog" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r12">렌더링 중...</div>
+<textarea id="c12" readonly spellcheck="false">sequenceDiagram
+    autonumber
+    participant SA as 학생 A 화면
+    participant SB as 학생 B 화면
+    participant TW as 토스 결제창
+    participant H as HTTP 서버 + 인증 미들웨어
+    participant R as 대여 서비스
+    participant P as 결제 서비스
+    participant TA as 결제 어댑터
+    participant S as 스케줄러
+    participant SN as 메모리 스냅샷
+    participant D as DB 서버
+    participant T as 토스페이먼츠
+
+    Note over R: 두 학생 모두 예약 자격 통과 - 미납, 위치 동의, 면허
+    par 거의 동시에 같은 킥보드 K1 예약
+        SA-&gt;&gt;H: 예약 요청 K1
+        H-&gt;&gt;R: 예약 - 학생 A, K1
+    rect rgb(255, 243, 191)
+        R-&gt;&gt;D: 시간 지난 예약을 끝내고 새 예약 저장 - 결제 대기, 3분 유지
+        D--&gt;&gt;R: 저장됨 - 학생 A 선점
+    end
+    and
+        SB-&gt;&gt;H: 예약 요청 K1
+        H-&gt;&gt;R: 예약 - 학생 B, K1
+    rect rgb(255, 243, 191)
+        R-&gt;&gt;D: 같은 저장 시도
+        D--&gt;&gt;R: 고유 제약으로 거부 - 이미 선점됨
+    end
+        R--&gt;&gt;H: 선점 실패
+        H--&gt;&gt;SB: 방금 다른 학생이 예약했습니다, 목록 갱신
+    end
+
+    rect rgb(255, 243, 191)
+    S-&gt;&gt;SN: 목록 새로 만들기 - 2초마다
+    SN-&gt;&gt;R: 이용 가능 기기 읽기
+    R--&gt;&gt;SN: K1을 뺀 목록
+    end
+    R-&gt;&gt;P: 30분 요금 청구
+    P-&gt;&gt;D: 낼 돈과 결제 시도 기록 - 주문 101 준비됨
+    P--&gt;&gt;R: 주문 101
+    R--&gt;&gt;H: 선점 성공, 주문 101
+    H--&gt;&gt;SA: 결제창 열기 - 주문 101, 3분 안에 결제
+    SA-&gt;&gt;TW: 결제창 이동
+    TW-&gt;&gt;T: 결제 인증
+    T--&gt;&gt;TW: 인증 완료
+    TW-&gt;&gt;H: 성공 리다이렉트 - 주문 101
+    H-&gt;&gt;P: 승인 처리 - 주문 101
+    P-&gt;&gt;R: 승인 전 확인 - 주문 101
+    R-&gt;&gt;D: 조건부 갱신 - 결제 대기 3분 안이면 승인 확인 중으로, 최대 5분 유지
+
+    alt 3분이 지남
+        D--&gt;&gt;R: 0행 갱신
+        R--&gt;&gt;P: 예약 만료
+        P--&gt;&gt;H: 승인 요청하지 않음
+        H--&gt;&gt;SA: 결제 시간이 지났습니다 - 돈은 빠져나가지 않음
+    else 3분 안
+        D--&gt;&gt;R: 1행 갱신
+        R--&gt;&gt;P: 예약 유효
+        P-&gt;&gt;D: 장부 갱신 - 주문 101 요청됨
+        P-&gt;&gt;TA: 승인 요청
+        TA-&gt;&gt;T: 승인 요청 - 주문 101, 멱등키
+        Note over T: 토스는 승인 완료, 응답이 네트워크에서 유실
+    rect rgb(255, 243, 191)
+        P--&gt;&gt;H: 5초가 지남 - 확인 중
+        H--&gt;&gt;SA: 결제 확인 중 화면
+        TA--&gt;&gt;P: 60초 타임아웃
+    end
+        Note over P,D: 장부는 주문 101 요청됨 그대로 - 결과 모름
+
+        Note over S: 다음 1분 주기
+        S-&gt;&gt;P: 대사 실행
+    rect rgb(255, 243, 191)
+        P-&gt;&gt;D: 요청됨이고 60초가 지난 건 조회
+    end
+        D--&gt;&gt;P: 주문 101
+        P-&gt;&gt;TA: 주문 조회 - 주문 101
+        TA-&gt;&gt;T: 주문 조회
+        T--&gt;&gt;TA: 승인됨
+        Note over TA,T: 인증만 된 상태라면 같은 멱등키로 승인을 다시 요청
+        TA--&gt;&gt;P: 승인됨
+        P-&gt;&gt;D: 장부 갱신 - 주문 101 승인, 낼 돈 결제 완료
+        P-&gt;&gt;R: 결과 통지 - 주문 101 승인
+        R-&gt;&gt;D: 조건부 갱신 - 승인 확인 중이면 예약 확정으로, 지금부터 5분 유지
+        alt 승인 요청부터 5분 안
+            D--&gt;&gt;R: 1행 갱신 - 예약 확정
+            SA-&gt;&gt;H: 5초 폴링 - 내 예약 상태
+            H-&gt;&gt;R: 예약 상태 조회
+            R-&gt;&gt;D: 예약 상태 읽기
+            D--&gt;&gt;R: 예약 확정
+            R--&gt;&gt;H: 예약 확정
+            H--&gt;&gt;SA: 예약 확정, QR 스캔 가능
+        else 5분이 지나 기기를 이미 풀어 줌
+            D--&gt;&gt;R: 0행 갱신
+            R-&gt;&gt;P: 환불 요청 - 주문 101
+            Note over P: 환불도 장부에 먼저 기록한 뒤 토스 취소 요청
+        end
+    end
+</textarea></section><section><div class="bar"><h2>validation-report.md — Allocation 뷰</h2><div>
+<button onclick="cp(13,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNqFVd9PGlkU_ldO2Jc2GTZafTA8bCKironUWUF9GPZhygxKBMbAkF1TmqCOxgqtmgUrdWhpwxZMfJgoVkjwH-Le-z_suTOzOIs2Ow9w557vfPf8-M6d1764pqi-APj8fn8sE9cyieR6IJYBSGnaZgDiKTmXS8btDXlby-sBUOT1rBrL2Pj1rLy1AdEgtwPk8q-cjZezUYnWu8ywiHH3u2PkTyS6IrFqje7VgZkdUi6yYwv8sBid9YBWXi6g936FlYowL0aAlNqkdeIBRJciEYkdNOhRk70_p_UOafdpt-FBhKdFiRhNbro2gLaK5NhwzWpGiWVGwp2ZDosrEWlwe0J2O6RV9zCtLcwtPBWygwVaK-IhrFzGX4_XdCgclAadIvl2RT-dgDjjsYVmV9FmmcQyH9kikSV-GJLzpccwtybRhkF3LVpqArEuWa1Cru8xjmGV6YcTclSByckJvkesCv3YIX-ZpFUG-7BLD9sw8dWwh3Y1DOOYH5JO0vsKPesIMDUfFCCkxTfVLMxo6S0tp3po-LMsSjOyomyj16_RKHaLft3Hhgk8CPqtTg2TL09J6RZotUq_VwV4qMvg-p58MXnYw9JjvCMnTIuiKNFqg1XK3K3PC073z_HAeQ0wbnb2FuwG9GEcMxVgWZXjOvAKXXYGN31AmXCvpkE-XwE7vmLV9mgSK4uzcxIWjJ7vwODOpL3av5RY4cdHs3Kb7TZRVtiKMyw8kJsOZjXCGgqK0jNRy-k4LpHfFmF8irPVuuQ7-vWMwc0thvt8xGl1aVF6FgoCeWdxYRkWcvfJ320vzpbwiJZxssDv_6XgNAFVUEDNOCYu4R_Z-Kz918ZjNA3awyxPu7RkPmD52D3GXvTYxf4DiCv_R4fNrXELSsZ5XRZtIMqOtx6Lwl0Kdr9dLlzZkIkx2jkkrUOCKqX1-0HXKjg9G8E9UNEP1uAaUdgDB4MLhPh5fd0NHEPbaSg9V5hAG6f04B3mRiwL5SKMKIIentNG9ekA3BGoGvRibziCvEpHPZwHnIQvFvtYxv-7Nj0oF-ySPknhd-fH7sUnQwC87tiOhRNTxN0Cvx08ff8Z_ZxLDthe0Q6ytYNpFPhF6BXB_wAdqH3lh9QExDfkzLqqQCKZSgV-SiQSE68SQk7Papsqvo5NxcfG3Ff_H0lF3wi82PrTQ4ENFnhaAq-9yxXL-ATwpdVsWk4q_KvzOubTN9S0GsOXmE9RE3I-pcd8bzhMzutaZDsTR5Oezau4k99SZF0NJfELJKfd7Tf_AMTa1fI" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r13">렌더링 중...</div>
+<textarea id="c13" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph TB
+    subgraph NET[인터넷]
+        STU[학생 휴대폰 - LTE]
+        UNIT[셔틀 GPS 단말]
+        TOSS[토스페이먼츠]
+        MAP[네이버 지도]
+    end
+
+    subgraph CAMPUS[교내망]
+        WIFI[학생 휴대폰 - 교내 와이파이]
+        ADMB[관리자 PC]
+        DEVB[개발자 PC]
+        SSO[학교 SSO]
+        FW[전산실 방화벽 - 인터넷에는 443 인바운드만 개방]
+        subgraph VM[전산실 VM 1대 - 4코어, 8GB, Docker Compose]
+            RP[Caddy - HTTPS 종단, 인증서, 응답 압축, 관리자 경로는 교내망만]
+            APPP[애플리케이션 - Go 실행 파일 1개, React 화면과 스케줄러 포함]
+            RULEF[운영 규칙 파일 - 애플리케이션 패키지 밖에 보관]
+            DBP[(PostgreSQL 18 - 외부 비공개)]
+            VOL[(DB 데이터 볼륨)]
+        end
+    end
+
+    STU --&gt;|HTTPS 443| FW
+    WIFI --&gt;|HTTPS 443| FW
+    UNIT --&gt;|HTTPS 443 - 위치 푸시| FW
+    TOSS --&gt;|HTTPS 443 - 웹훅| FW
+    ADMB --&gt;|HTTPS 443| FW
+    FW --&gt; RP
+    RP --&gt;|VM 내부 HTTP| APPP
+    APPP --&gt;|30초마다 읽기| RULEF
+    APPP --&gt;|VM 내부 연결| DBP
+    DBP --- VOL
+    DEVB --&gt;|교내망 관리 접속 - 배포, 규칙 파일 수정| RULEF
+    APPP --&gt;|HTTPS 아웃바운드 - 승인, 조회, 취소| TOSS
+    APPP --&gt;|HTTPS - 인증 위임, 토큰 검증| SSO
+    STU -.-&gt;|지도 타일 직접| MAP
+    WIFI -.-&gt;|지도 타일 직접| MAP
+
+    classDef changed fill:#fff3bf,stroke:#f08c00,stroke-width:2px
+    class RP,APPP,DBP changed
+</textarea></section><section><div class="bar"><h2>implementation-plan.md — 2.1 순서 그림</h2><div>
+<button onclick="cp(14,this)">코드 전체 복사</button>
+<a class="btn" href="https://mermaid.live/edit#pako:eNp1kT1Lw0AYx7_Kw83NYHXqIFSrKPhSGsXBcziT6wu2SUmTQUohQwVtBSmoKIioreLQIUVFhU5-FMfc5Tt4d2mVKm53__v9f88DV0eGbVKUAqRpGrYM28qXCilsAZRtey8FRpnUaiVDBWTf9twUmKTgUGwpvuCQahFWcvIdYEvfxuizcwNseMiOfdBgineHPHjEaAc0bRbm0vqCQm4hfAtYcDGBxBLJKHh-PRfDdxCdvfB2H8JBwK5lJ_lfR1_a3FCdrkaAH5xGbbnFdIwnxj1gT53o_AjCwGet-2-LHKgs6czqSLIL4bPPHvo_kr_04vKaonvAL5u8Ofh4ZUEQncjOzK-OXG_ciRMxajIQBxVkk0KaLZIahaQw8XaPN6_Ye5O3xJyeL07KihKAKtSpkJIpP7GOkVukFYrFBSOT5olXdjFqSIx4rq3vW4Z4ch2PisSrmsSlmZL4UFIZxY0vpXfOjw" target="_blank" rel="noopener">mermaid.live에서 열기</a></div></div>
+<div class="render" id="r14">렌더링 중...</div>
+<textarea id="c14" readonly spellcheck="false">---
+config:
+  look: classic
+  layout: dagre
+---
+graph LR
+    WS[&quot;① 뼈대 - 1주차&quot;] --&gt; BASE[&quot;② 기반 - 1주차&quot;]
+    BASE --&gt; CORE[&quot;③ 핵심 거래 - 2주차&quot;]
+    BASE --&gt; SHUT[&quot;④-a 셔틀 - 3주차, 2주차 병행 가능&quot;]
+    CORE --&gt; ADM[&quot;④-b 관리 - 3주차&quot;]
+    CORE --&gt; FIN[&quot;⑤ 완성·배포 - 4주차&quot;]
+    SHUT --&gt; FIN
+    ADM --&gt; FIN
+    FIN --&gt; P2[&quot;Phase 2 - 실서비스 준비&quot;]
+</textarea></section>
+<script>function cp(i,b){const t=document.getElementById('c'+i),d=()=>{const o=b.textContent;b.textContent='복사됨';setTimeout(()=>b.textContent=o,1500)},f=()=>{t.select();document.execCommand('copy');d()};
+if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(t.value).then(d,f);else f()}</script>
+<script type="module">import m from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+m.initialize({startOnLoad:false,securityLevel:'strict'});
+for(let i=0;i<15;i++){const b=document.getElementById('r'+i);try{b.innerHTML=(await m.render('s'+i,document.getElementById('c'+i).value)).svg}catch(e){b.textContent='렌더링 실패: '+(e.message||e)}}</script></body></html>

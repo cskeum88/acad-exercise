@@ -1,0 +1,147 @@
+{
+  "state": "implementation",
+  "checkpoints": {
+    "stage_1_story": {
+      "scope": true,
+      "scenarios": true,
+      "constraints": true
+    },
+    "stage_2_asr": {
+      "functional_drivers": true,
+      "quality_drivers": true,
+      "constraints_section": true
+    },
+    "stage_3_architecture": {
+      "design_decisions": true,
+      "tradeoffs": true,
+      "views": true
+    },
+    "stage_4_validation": {
+      "scenarios": true,
+      "risks": true,
+      "adrs": true
+    },
+    "stage_5_plan": {
+      "walking_skeleton": true,
+      "interfaces": true,
+      "phases": true
+    }
+  },
+  "checks": {
+    "diagram_validated": true,
+    "agent_instructions_created": true,
+    "run_checks_passed": false,
+    "test_evidence_sufficient": false
+  },
+  "evidence": [
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-01T01:35:41.331Z",
+      "result": "passed",
+      "stage": "stage_1_story"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T03:02:03.615Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T03:04:28.741Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T03:05:59.147Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T03:07:06.006Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T04:06:48.476Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T04:10:17.526Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T04:10:17.596Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T04:18:39.474Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-03T04:18:39.822Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-08T00:38:30.331Z",
+      "result": "passed",
+      "stage": "stage_1_story"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-08T00:55:54.963Z",
+      "result": "passed",
+      "stage": "stage_1_story"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-08T01:16:14.512Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-08T01:32:47.106Z",
+      "result": "passed",
+      "stage": "stage_3_architecture"
+    },
+    {
+      "tool": "validate_diagram",
+      "calledAt": "2026-12-08T03:18:24.345Z",
+      "result": "passed",
+      "stage": "stage_4_validation"
+    },
+    {
+      "tool": "create_agent_instructions",
+      "calledAt": "2026-12-10T00:40:52.283Z",
+      "result": "passed",
+      "stage": "handoff_ready"
+    }
+  ],
+  "evolutionSession": {
+    "description": "Stage 1 재검토: 30분 단위 요금·미납 예약 차단, 관리자 기기 위치 지정, 결제 확정 후 5분 유지, 고장 신고, 미반납 강제 종료, 1인 1대, 전동킥보드 면허 확인",
+    "fromStage": "stage_1_story",
+    "startedAt": "2026-12-08T00:34:13.920Z",
+    "completedStages": [
+      "stage_1_story",
+      "stage_2_asr",
+      "stage_3_architecture",
+      "stage_4_validation",
+      "stage_5_plan"
+    ],
+    "completed": true
+  }
+}

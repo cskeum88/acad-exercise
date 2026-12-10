@@ -1,0 +1,11 @@
+# HTTPS 종료와 앱 연결. 개발자 PC 에서는 Caddy 가 만든 로컬 인증서를 쓴다.
+# TODO(④): /admin 과 /api/admin/ 을 교내 IP 대역에서만 열기 (R005).
+# TODO(⑤): 전산실 서버에서는 실제 도메인과 인증서로 바꾼다.
+{
+	local_certs
+}
+
+localhost {
+	encode gzip
+	reverse_proxy app:8080
+}

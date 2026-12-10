@@ -1,0 +1,22 @@
+# 운영 규칙 파일. 운영 담당자가 고친다. 저장하면 1분 안에 반영된다.
+# 한 항목이라도 허용 범위를 벗어나면 파일 전체를 적용하지 않고 기존 값을 유지한다.
+# (Walking Skeleton 은 시작할 때 한 번 읽는다. 다시 읽기와 범위 검사는 ② 기반 단계에서 만든다.)
+
+[time]
+prepaid_minutes = 30          # 선결제로 탈 수 있는 시간, 1~120
+extra_unit_minutes = 10       # 추가 요금 단위, 1~60
+extra_grace_minutes = 5       # 추가 요금 유예, 0~30 (0이면 유예 없음)
+payment_timeout_minutes = 3   # 결제 제한 시간, 1~10
+hold_minutes = 5              # 예약 유지 시간(결제 확정부터), 1~30
+max_use_minutes = 120         # 최대 이용 시간, prepaid_minutes보다 크고 480 이하
+
+[license]
+required_kinds = ["kickboard"]  # 면허 확인이 필요한 기기 종류
+
+[fees.kickboard]
+prepaid_fee = 1500   # 선결제 요금, 100~5000원 (임시값: 운영 담당자 확인 전, A9)
+extra_fee = 500      # 추가 요금 단위당, 100~2000원 (임시값)
+
+[fees.ebike]
+prepaid_fee = 1000   # 임시값
+extra_fee = 300      # 임시값
