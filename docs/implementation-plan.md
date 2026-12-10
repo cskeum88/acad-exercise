@@ -331,7 +331,7 @@ type Service interface {
 // internal/payment — 진입점과 스케줄러가 부르는 구체 메서드 (모듈 사이 약속이 아니다)
 //   ConfirmRedirect(ctx, orderID, paymentKey, amount) (Result, error) // /payments/success. done | pending | failed
 //   FailRedirect(ctx, orderID, code) error                             // /payments/fail
-//   Reconcile(ctx) (int, error)                                         // 1분 대사. 승인 후 대여에 못 알린 건도 다시 알린다
+//   Reconcile(ctx) (int, error)                                         // 1분 대사. 대여에 못 알린 승인·실패·확인 필요도 다시 알린다
 //   ProcessRefunds(ctx) (int, error)                                    // 1분마다 환불 요청을 토스에 취소 요청
 //   UnpaidAmount(ctx, userID) (int64, error)                            // /api/me/rental 의 unpaid
 //   PayUnpaid(ctx, userID) (Checkout, error)                            // /api/unpaid/pay. NO_UNPAID, PAYMENT_IN_PROGRESS
@@ -409,9 +409,16 @@ CREATE UNIQUE INDEX rentals_one_active_per_user ON rentals (user_id)
 1. 이 기기와 이 학생의 시간 지난 진행 중 대여를 끝낸다. 환불이 필요하면 환불 요청만 기록한다.
 2. 기기가 숨김 상태가 아닌지 확인한다.
 3. 대여(`pending_payment`, 예약 당시 규칙 복사)와 낼 돈을 넣는다.
-4. 고유 제약에 걸리면 되돌리고 `DEVICE_TAKEN` 또는 `ALREADY_ACTIVE`를 바로 알려 준다.
+4. 기기를 공유 잠금(`FOR SHARE`)으로 다시 읽어, 그사이 숨김이 됐으면 되돌리고 `DEVICE_UNAVAILABLE`을 알려 준다.
+5. 고유 제약에 걸리면 되돌리고 `DEVICE_TAKEN` 또는 `ALREADY_ACTIVE`를 바로 알려 준다.
 
 트랜잭션 안에서는 토스를 부르지 않는다. 환불은 트랜잭션이 끝난 뒤 결제 모듈이 처리한다.
+
+**예약과 기기 운영 상태 변경이 겹칠 때** (원칙 1). 2026-12-10 코드 리뷰 반영 (사용자 승인).
+
+- 관리자 상태 변경은 기기를 `FOR UPDATE`로 잠근 뒤, **다음 문장에서** 진행 중인 대여를 확인한다. 같은 문장에서 확인하면 잠금을 기다리는 동안 들어온 예약이 보이지 않는다(문장마다 그 시작 시점의 데이터를 읽는다).
+- 예약의 4단계 잠금과 이 잠금이 서로를 기다리게 하므로, 숨김 변경과 예약은 함께 성공하지 않는다. 먼저 끝난 쪽이 이긴다.
+- 예약은 대여를 넣은 **뒤에** 기기를 잠근다. 같은 기기의 반납과 엇갈려도 서로를 기다리다 멈추지 않는다.
 
 **시간이 지난 예약 끝내기** (F21, AD-F003). 2026-12-10 추가.
 
@@ -430,7 +437,8 @@ CREATE UNIQUE INDEX rentals_one_active_per_user ON rentals (user_id)
 
 - 낼 돈 1건에 환불은 1건이고 전액이다(`charge_id` 고유). 환불 요청 ID가 토스 취소의 멱등키다.
 - 결과를 모르면 다음 주기에 같은 멱등키로 다시 요청한다.
-- 사유는 `pay_deadline`, `hold_expired`, `paid_too_late`(풀어 준 예약이 늦게 승인됨), `device_reported`(이용 전 고장 신고)다.
+- 사유는 `pay_deadline`, `hold_expired`, `paid_too_late`(풀어 준 예약이 늦게 승인됨), `device_reported`(이용 전 고장 신고), `duplicate_payment`(이미 결제된 낼 돈에 들어온 두 번째 승인)다.
+- `duplicate_payment` 환불이 끝나도 낼 돈은 첫 결제로 `paid`인 채 남는다. 같은 낼 돈에 승인된 다른 시도가 남아 있으면 `refunded`로 바꾸지 않는다.
 
 **반납과 추가 요금** (F11, F12, F31). 2026-12-10 추가 (사용자 승인).
 
@@ -449,10 +457,23 @@ CREATE UNIQUE INDEX rentals_one_active_per_user ON rentals (user_id)
 - "확정"이면 대여를 `cancelled`로 끝내고 선결제 환불을 요청한다(`refunded` true). "이용 중"이면 이용을 이어 가고, 반납하면 기기는 숨긴 채로 남는다.
 - 관리자가 기기를 `active`로 돌리면(복귀) 남은 신고에 처리 시각(`resolved_at`)을 적는다. 관리자 기기 목록의 `reports`는 처리 시각이 없는 신고다.
 
-**승인 알림 다시 보내기** (대사 완성, AD-I002). 2026-12-10 추가 (사용자 승인).
+**결제 결과 알림 다시 보내기** (대사 완성, AD-I002). 2026-12-10 추가 (사용자 승인). 같은 날 코드 리뷰 반영으로 실패와 "확인 필요"까지 넓힘 (사용자 승인).
 
-- `payment_attempts.gate_notified_at`은 선결제 승인을 대여에 알린 시각이다.
-- 승인을 장부에 반영한 직후 서버가 멈춰 알리지 못하면, 대사가 60초 뒤 다시 알린다.
+- `payment_attempts.gate_notified_at`은 선결제 결과를 대여에 알린 시각이다. 승인(`OnPaid`)도, 실패와 "확인 필요"(`OnFailed`)도 알린 뒤에 적는다.
+- 장부에 반영한 직후 서버가 멈추거나 알림이 실패해 이 시각이 비어 있으면, 대사가 60초 뒤 다시 알린다. 한 건이 실패해도 나머지 대사는 계속한다.
+- 예약이 이미 끝나 승인을 요청하지 않은 실패(`reservation_gone`)는 대여에 알리지 않는다. 그 대여는 시간 초과 정리가 `expired`로 끝낸다.
+- 추가 요금은 대여에 알릴 것이 없으므로 반영할 때 바로 적는다.
+
+**승인 요청 순서** (원칙 8, 9, AD-I002). 2026-12-10 코드 리뷰 반영 (사용자 승인).
+
+1. 낼 돈을 잠그고 아직 `open`인지 본다. 이미 `paid`면 이 시도를 `expired`(`charge_paid`)로 두고 "결제 완료"로 안내한다. `void`면 `expired`(`charge_void`)로 두고 실패로 안내한다. 어느 쪽도 토스를 부르지 않는다.
+2. 결제 시도를 `requested`로 적는다. 같은 낼 돈에 진행 중인 시도가 있으면 고유 제약에 걸려 "확인 중"으로 안내한다.
+3. 선결제면 대여에 예약이 유효한지 묻는다(`CanApprove`). 유효하면 대여가 "승인 확인 중"으로 바뀐다. 끝났으면 시도를 `failed`(`reservation_gone`)로 정리한다.
+4. 토스에 승인을 요청한다.
+
+- 장부를 먼저 적으므로 2~4 사이에서 멈춰도 대사가 "요청됨"을 찾는다. 토스가 "인증만 됨"이면 예약을 다시 확인해 같은 멱등키로 승인하거나, 예약이 끝났으면 `reservation_gone`으로 정리한다.
+- 낼 돈, 결제 시도 순서로 잠근다. 승인 요청, 정산, 환불 요청이 모두 이 순서를 따라 서로를 기다리다 멈추지 않는다.
+- 그래도 이미 `paid`인 낼 돈에 승인이 또 들어오면(예전 버전이 남긴 상태 등) 그 시도를 `duplicate_payment`로 환불 요청한다.
 
 **기기 운영 상태**: `active`, `needs_check` 점검 필요, `repair` 수리 중, `charging` 충전 중, `reported` 신고됨. `active`가 아니면 학생 목록에서 숨긴다. 이 값은 대여 모듈만 바꾼다(의존 규칙 4). 예약·이용 중 여부는 기기에 따로 적지 않고 진행 중인 대여로 판단한다.
 

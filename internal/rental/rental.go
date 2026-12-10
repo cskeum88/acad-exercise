@@ -213,12 +213,25 @@ func (m *Module) Reserve(ctx context.Context, userID, deviceID string) (Reservat
 			return err
 		}
 		chargeID = ch.ID
-		_, err = tx.Exec(ctx, `INSERT INTO rentals (id, user_id, device_id, status, rules_snapshot, prepaid_charge_id, created_at, pay_deadline)
+		if _, err := tx.Exec(ctx, `INSERT INTO rentals (id, user_id, device_id, status, rules_snapshot, prepaid_charge_id, created_at, pay_deadline)
 			VALUES ($1, $2, $3, 'pending_payment', $4, $5, $6, $7)`,
-			rentalID, userID, deviceID, snapshot, chargeID, now, payDeadline)
-		return err
+			rentalID, userID, deviceID, snapshot, chargeID, now, payDeadline); err != nil {
+			return err
+		}
+
+		// 4. 기기를 공유 잠금으로 다시 읽는다. 2단계 뒤에 관리자가 숨겼으면 되돌린다.
+		//    이 잠금과 관리자 상태 변경(SetStatus)의 잠금이 서로를 기다리게 하므로 둘이 함께 성공하지 않는다.
+		//    대여를 넣은 뒤에 잠가야, 같은 기기의 반납과 엇갈려도 서로를 기다리다 멈추지 않는다.
+		var opsNow string
+		if _, err := store.One(ctx, tx, `SELECT ops_status FROM devices WHERE id = $1 FOR SHARE`, []any{deviceID}, &opsNow); err != nil {
+			return err
+		}
+		if opsNow != "active" {
+			return ErrDeviceUnavailable
+		}
+		return nil
 	})
-	// 4. 고유 제약에 걸리면 되돌리고 바로 알려 준다.
+	// 5. 고유 제약에 걸리면 되돌리고 바로 알려 준다.
 	var uv *store.UniqueViolation
 	if errors.As(err, &uv) {
 		switch uv.Constraint {

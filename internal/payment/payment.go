@@ -303,6 +303,14 @@ func scanAttempt(dest *attempt) []any {
 
 // ConfirmRedirect 는 결제창에서 성공으로 돌아왔을 때 승인을 요청한다.
 // 금액이 장부와 다르면 승인하지 않는다. 승인 결과를 WaitForResult 만큼만 기다리고, 넘으면 "확인 중"을 돌려준다.
+//
+// 순서는 장부 → 대여 → 토스다.
+//  1. 낼 돈이 아직 미결제일 때만 시도를 "요청됨"으로 기록한다 (markRequested).
+//  2. 선결제면 대여에 예약이 유효한지 묻는다. 유효하면 대여가 "승인 확인 중"으로 바뀐다 (원칙 9).
+//  3. 토스에 승인을 요청한다.
+//
+// 장부를 먼저 적으므로 1과 3 사이 어디서 멈춰도 대사가 "요청됨"을 찾아 마무리한다.
+// 토스에 승인이 닿지 않았으면 대사가 예약을 다시 확인해 이어서 승인하거나 실패로 정리한다.
 func (m *Module) ConfirmRedirect(ctx context.Context, orderID, paymentKey string, amount int64) (Result, error) {
 	var a attempt
 	found, err := store.One(ctx, m.db, selectAttempts+`WHERE a.order_id = $1`, []any{orderID}, scanAttempt(&a)...)
@@ -325,23 +333,18 @@ func (m *Module) ConfirmRedirect(ctx context.Context, orderID, paymentKey string
 		slog.Warn("결제 금액이 장부와 다름. 승인하지 않음", "orderId", orderID, "ledger", a.amount, "redirect", amount)
 		return ResultFailed, m.settleFailed(ctx, a.id, "amount_mismatch")
 	}
+	if r, err := m.markRequested(ctx, a, paymentKey); r != "" || err != nil {
+		return r, err
+	}
 	if a.prepaid() {
 		ok, err := m.rentalGate().CanApprove(ctx, a.chargeID)
 		if err != nil {
-			return "", err
+			return "", err // 시도는 "요청됨"으로 남는다. 대사가 예약을 다시 확인한다
 		}
 		if !ok {
-			return ResultFailed, m.expireAttempt(ctx, a)
+			// 예약이 이미 끝났다. 토스에 승인을 요청하지 않았으므로 돈은 나가지 않는다.
+			return ResultFailed, m.reservationGone(ctx, a.id)
 		}
-	}
-	now := m.clock.Now()
-	n, err := m.db.Exec(ctx, `UPDATE payment_attempts SET status = 'requested', payment_key = $2, requested_at = $3
-		WHERE id = $1 AND status = 'prepared'`, a.id, paymentKey, now)
-	if errors.Is(err, store.ErrUniqueViolation) || (err == nil && n == 0) {
-		return ResultPending, nil // 같은 낼 돈의 다른 시도가 이미 진행 중이다 (원칙 8)
-	}
-	if err != nil {
-		return "", err
 	}
 
 	done := make(chan portpay.Outcome, 1)
@@ -378,6 +381,41 @@ func (m *Module) ConfirmRedirect(ctx context.Context, orderID, paymentKey string
 	}
 }
 
+// markRequested 는 낼 돈이 아직 미결제일 때만 결제 시도를 "준비됨" → "요청됨"으로 바꾼다.
+// 낼 돈을 먼저 잠그므로, 같은 낼 돈에 결제창을 여럿 열었어도 승인 요청은 하나씩만 나가고
+// 이미 결제된 낼 돈에는 승인을 다시 요청하지 않는다 (원칙 8).
+// 결과가 정해졌으면 그 결과를, 이어서 승인을 요청해야 하면 빈 값을 돌려준다.
+func (m *Module) markRequested(ctx context.Context, a attempt, paymentKey string) (Result, error) {
+	var res Result
+	err := m.db.InTx(ctx, func(tx store.Tx) error {
+		var charge string
+		if _, err := store.One(ctx, tx, `SELECT status FROM charges WHERE id = $1 FOR UPDATE`, []any{a.chargeID}, &charge); err != nil {
+			return err
+		}
+		now := m.clock.Now()
+		if charge != "open" {
+			// 다른 결제창으로 이미 냈거나(paid) 예약이 끝나 취소된(void) 낼 돈이다.
+			res = ResultFailed
+			if charge == "paid" {
+				res = ResultDone
+			}
+			_, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'expired', fail_reason = $2, resolved_at = $3
+				WHERE id = $1 AND status = 'prepared'`, a.id, "charge_"+charge, now)
+			return err
+		}
+		n, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'requested', payment_key = $2, requested_at = $3
+			WHERE id = $1 AND status = 'prepared'`, a.id, paymentKey, now)
+		if err == nil && n == 0 {
+			res = ResultPending // 같은 시도가 동시에 두 번 돌아왔다
+		}
+		return err
+	})
+	if errors.Is(err, store.ErrUniqueViolation) {
+		return ResultPending, nil // 같은 낼 돈의 다른 시도가 이미 진행 중이다 (원칙 8)
+	}
+	return res, err
+}
+
 // FailRedirect 는 결제창에서 실패로 돌아왔을 때 결제 시도를 실패로 기록한다.
 func (m *Module) FailRedirect(ctx context.Context, orderID, code string) error {
 	var a attempt
@@ -401,35 +439,66 @@ func (m *Module) applyOutcome(ctx context.Context, attemptID string, out portpay
 	return nil // 모름: 대사가 조회해 확정한다
 }
 
+// locked 는 정산하려고 잠근 결제 시도와 그 낼 돈이다.
+type locked struct {
+	status, chargeID, kind, chargeStatus string
+}
+
+// lockAttempt 는 낼 돈, 결제 시도 순서로 잠근다. 같은 낼 돈을 다루는 작업(승인 요청, 정산, 환불 요청)이
+// 모두 낼 돈부터 잠가야 서로를 기다리다 멈추지 않는다.
+func lockAttempt(ctx context.Context, tx store.Tx, attemptID string) (locked, bool, error) {
+	var l locked
+	found, err := store.One(ctx, tx, `SELECT id, kind, status FROM charges
+		WHERE id = (SELECT charge_id FROM payment_attempts WHERE id = $1) FOR UPDATE`, []any{attemptID}, &l.chargeID, &l.kind, &l.chargeStatus)
+	if err != nil || !found {
+		return l, found, err
+	}
+	found, err = store.One(ctx, tx, `SELECT status FROM payment_attempts WHERE id = $1 FOR UPDATE`, []any{attemptID}, &l.status)
+	return l, found, err
+}
+
 // settleApproved 는 승인을 장부에 반영하고 대여에 알린다. 여러 번 불려도 한 번만 반영된다.
+// 낼 돈이 이미 결제됐거나 취소된 뒤에 들어온 승인은 돈이 두 번 나간 것이라 이 시도를 환불 요청한다.
 func (m *Module) settleApproved(ctx context.Context, attemptID string) error {
-	var prev, chargeID, kind string
+	var l locked
+	duplicate := false
 	err := m.db.InTx(ctx, func(tx store.Tx) error {
-		found, err := store.One(ctx, tx, `
-			SELECT a.status, a.charge_id, c.kind FROM payment_attempts a JOIN charges c ON c.id = a.charge_id
-			WHERE a.id = $1 FOR UPDATE OF a`, []any{attemptID}, &prev, &chargeID, &kind)
-		if err != nil || !found {
+		var found bool
+		var err error
+		if l, found, err = lockAttempt(ctx, tx, attemptID); err != nil || !found {
 			return err
 		}
-		if prev != "requested" && prev != "needs_review" {
+		if l.status != "requested" && l.status != "needs_review" {
 			return nil
 		}
 		now := m.clock.Now()
-		// 추가 요금은 대여에 알릴 것이 없다. 장부만 바꾸면 미납이 풀린다.
+		duplicate = l.chargeStatus != "open"
+		// 추가 요금과 두 번째 승인은 대여에 알릴 것이 없다. 추가 요금은 장부만 바꾸면 미납이 풀린다.
 		var notified *time.Time
-		if kind != string(KindPrepaid) {
+		if l.kind != string(KindPrepaid) || duplicate {
 			notified = &now
 		}
 		if _, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'approved', resolved_at = $2, gate_notified_at = $3 WHERE id = $1`,
 			attemptID, now, notified); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE charges SET status = 'paid' WHERE id = $1 AND status = 'open'`, chargeID)
+		if !duplicate {
+			_, err = tx.Exec(ctx, `UPDATE charges SET status = 'paid' WHERE id = $1`, l.chargeID)
+			return err
+		}
+		slog.Error("이미 정리된 낼 돈에 승인이 또 들어옴. 이 시도를 환불 요청", "attemptId", attemptID, "charge", l.chargeStatus)
+		n, err := tx.Exec(ctx, `INSERT INTO refunds (id, charge_id, attempt_id, amount, reason, status, created_at)
+			SELECT $1, charge_id, id, amount, 'duplicate_payment', 'requested', $3 FROM payment_attempts WHERE id = $2
+			ON CONFLICT (charge_id) DO NOTHING`, newID("rfd_"), attemptID, now)
+		if err == nil && n == 0 {
+			slog.Error("이 낼 돈에는 이미 환불 요청이 있어 두 번째 승인을 자동 환불하지 못함. 토스 관리 화면에서 취소 필요", "attemptId", attemptID)
+		}
 		return err
 	})
-	if err != nil || kind != string(KindPrepaid) {
+	if err != nil || l.kind != string(KindPrepaid) || duplicate {
 		return err
 	}
+	prev, chargeID := l.status, l.chargeID
 	switch prev {
 	case "requested":
 		return m.notifyPaid(ctx, attemptID, chargeID, false)
@@ -453,61 +522,77 @@ func (m *Module) notifyPaid(ctx context.Context, attemptID, chargeID string, too
 	if err != nil {
 		return err
 	}
-	_, err = m.db.Exec(ctx, `UPDATE payment_attempts SET gate_notified_at = $2 WHERE id = $1 AND gate_notified_at IS NULL`,
+	return m.markNotified(ctx, attemptID)
+}
+
+// notifyFailed 는 선결제 실패나 "확인 필요"를 대여에 알려 기기를 풀고, 알렸다고 기록한다.
+// 알리기 전에 서버가 멈추거나 알림이 실패하면 대사가 다시 부른다.
+func (m *Module) notifyFailed(ctx context.Context, attemptID, chargeID, reason string) error {
+	if err := m.rentalGate().OnFailed(ctx, chargeID, reason); err != nil {
+		return err
+	}
+	return m.markNotified(ctx, attemptID)
+}
+
+func (m *Module) markNotified(ctx context.Context, attemptID string) error {
+	_, err := m.db.Exec(ctx, `UPDATE payment_attempts SET gate_notified_at = $2 WHERE id = $1 AND gate_notified_at IS NULL`,
 		attemptID, m.clock.Now())
 	return err
 }
 
 // settleFailed 는 실패를 장부에 반영한다. 선결제면 낼 돈을 취소하고 대여에 알린다.
+// 대여에 알릴 때까지 통지 시각(gate_notified_at)을 비워 두므로, 알림이 실패해도 대사가 다시 알린다.
+// "확인 필요"에서 온 실패는 그때 이미 알렸으므로 그 기록을 그대로 둔다.
 func (m *Module) settleFailed(ctx context.Context, attemptID, reason string) error {
-	var prev, chargeID, kind string
-	err := m.db.InTx(ctx, func(tx store.Tx) error {
-		found, err := store.One(ctx, tx, `
-			SELECT a.status, a.charge_id, c.kind FROM payment_attempts a JOIN charges c ON c.id = a.charge_id
-			WHERE a.id = $1 FOR UPDATE OF a`, []any{attemptID}, &prev, &chargeID, &kind)
-		if err != nil || !found {
-			return err
-		}
-		if prev != "prepared" && prev != "requested" && prev != "needs_review" {
-			return nil
-		}
-		if _, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'failed', fail_reason = $2, resolved_at = $3 WHERE id = $1`,
-			attemptID, reason, m.clock.Now()); err != nil {
-			return err
-		}
-		if kind == string(KindPrepaid) {
-			_, err = tx.Exec(ctx, `UPDATE charges SET status = 'void' WHERE id = $1 AND status = 'open'`, chargeID)
-		}
-		return err
-	})
-	if err != nil {
-		return err
-	}
-	if kind == string(KindPrepaid) && (prev == "prepared" || prev == "requested") {
-		return m.rentalGate().OnFailed(ctx, chargeID, reason)
-	}
-	return nil
+	return m.fail(ctx, attemptID, reason, true)
 }
 
-// expireAttempt 는 예약이 이미 끝나 승인할 수 없는 시도를 만료로 기록한다.
-func (m *Module) expireAttempt(ctx context.Context, a attempt) error {
-	return m.db.InTx(ctx, func(tx store.Tx) error {
-		if _, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'expired', fail_reason = 'reservation_gone', resolved_at = $2
-			WHERE id = $1 AND status = 'prepared'`, a.id, m.clock.Now()); err != nil {
+// reservationGone 은 예약이 이미 끝나 승인을 요청하지 않은 시도를 실패로 정리한다.
+// 그 대여는 이미 끝났거나 시간 초과 정리가 "만료"로 끝내므로 대여에 알리지 않는다.
+func (m *Module) reservationGone(ctx context.Context, attemptID string) error {
+	return m.fail(ctx, attemptID, "reservation_gone", false)
+}
+
+func (m *Module) fail(ctx context.Context, attemptID, reason string, tellRental bool) error {
+	var l locked
+	notify := false
+	err := m.db.InTx(ctx, func(tx store.Tx) error {
+		var found bool
+		var err error
+		if l, found, err = lockAttempt(ctx, tx, attemptID); err != nil || !found {
 			return err
 		}
-		_, err := tx.Exec(ctx, `UPDATE charges SET status = 'void' WHERE id = $1 AND status = 'open'`, a.chargeID)
+		if l.status != "prepared" && l.status != "requested" && l.status != "needs_review" {
+			return nil
+		}
+		now := m.clock.Now()
+		prepaid := l.kind == string(KindPrepaid)
+		notify = tellRental && prepaid && l.status != "needs_review"
+		var notified *time.Time // 알릴 것이면 비워 둔다. "확인 필요"였던 선결제는 그때의 기록을 그대로 둔다
+		if !notify && !(prepaid && l.status == "needs_review") {
+			notified = &now
+		}
+		if _, err := tx.Exec(ctx, `UPDATE payment_attempts SET status = 'failed', fail_reason = $2, resolved_at = $3,
+			gate_notified_at = COALESCE(gate_notified_at, $4) WHERE id = $1`, attemptID, reason, now, notified); err != nil {
+			return err
+		}
+		if prepaid {
+			_, err = tx.Exec(ctx, `UPDATE charges SET status = 'void' WHERE id = $1 AND status = 'open'`, l.chargeID)
+		}
 		return err
 	})
+	if err != nil || !notify {
+		return err
+	}
+	return m.notifyFailed(ctx, attemptID, l.chargeID, reason)
 }
 
 // Reconcile 은 1분마다 불린다. 요청 후 ReconcileAfter 가 지난 시도와 "확인 필요" 시도를 토스에 조회해 확정한다.
 // 돌려주는 값은 살펴본 시도 수다.
 func (m *Module) Reconcile(ctx context.Context) (int, error) {
 	now := m.clock.Now()
-	if err := m.renotify(ctx, now); err != nil {
-		return 0, err
-	}
+	// 다시 알리기가 실패해도 대사는 계속한다. 오류는 끝에 돌려준다.
+	renotifyErr := m.renotify(ctx, now)
 	rows, err := m.db.Query(ctx, selectAttempts+`
 		WHERE (a.status = 'requested' AND a.requested_at <= $1) OR a.status = 'needs_review'
 		ORDER BY a.requested_at`, now.Add(-m.cfg.ReconcileAfter))
@@ -527,7 +612,7 @@ func (m *Module) Reconcile(ctx context.Context) (int, error) {
 	if err := rows.Err(); err != nil {
 		return 0, err
 	}
-	var firstErr error
+	firstErr := renotifyErr
 	for _, a := range list {
 		if err := m.reconcileOne(ctx, a, now); err != nil {
 			slog.Error("결제 대사 실패", "orderId", a.orderID, "err", err)
@@ -539,19 +624,22 @@ func (m *Module) Reconcile(ctx context.Context) (int, error) {
 	return len(list), firstErr
 }
 
-// renotify 는 승인을 장부에 반영했는데 대여에 알리지 못한 선결제(반영 직후 서버 중단)를 다시 알린다.
+// renotify 는 장부에는 반영했는데 대여에 알리지 못한 선결제 결과(반영 직후 서버 중단, 알림 실패)를 다시 알린다.
+// 승인은 OnPaid, 실패와 "확인 필요"는 OnFailed 로 알린다. 둘 다 여러 번 불려도 된다.
+// 한 건이 실패해도 나머지는 계속 알리고, 첫 오류를 돌려준다.
 func (m *Module) renotify(ctx context.Context, now time.Time) error {
-	rows, err := m.db.Query(ctx, `SELECT a.id, a.charge_id FROM payment_attempts a JOIN charges c ON c.id = a.charge_id
-		WHERE a.status = 'approved' AND a.gate_notified_at IS NULL AND c.kind = 'prepaid' AND a.resolved_at <= $1`,
-		now.Add(-m.cfg.ReconcileAfter))
+	rows, err := m.db.Query(ctx, `SELECT a.id, a.charge_id, a.status, COALESCE(a.fail_reason, a.status)
+		FROM payment_attempts a JOIN charges c ON c.id = a.charge_id
+		WHERE a.gate_notified_at IS NULL AND a.status IN ('approved', 'failed', 'needs_review') AND c.kind = 'prepaid'
+		AND COALESCE(a.resolved_at, a.requested_at) <= $1`, now.Add(-m.cfg.ReconcileAfter))
 	if err != nil {
 		return err
 	}
-	type pending struct{ attemptID, chargeID string }
+	type pending struct{ attemptID, chargeID, status, reason string }
 	var list []pending
 	for rows.Next() {
 		var p pending
-		if err := rows.Scan(&p.attemptID, &p.chargeID); err != nil {
+		if err := rows.Scan(&p.attemptID, &p.chargeID, &p.status, &p.reason); err != nil {
 			rows.Close()
 			return err
 		}
@@ -561,13 +649,23 @@ func (m *Module) renotify(ctx context.Context, now time.Time) error {
 	if err := rows.Err(); err != nil {
 		return err
 	}
+	var firstErr error
 	for _, p := range list {
-		slog.Warn("승인을 대여에 다시 알림", "chargeId", p.chargeID)
-		if err := m.notifyPaid(ctx, p.attemptID, p.chargeID, false); err != nil {
-			return err
+		slog.Warn("결제 결과를 대여에 다시 알림", "chargeId", p.chargeID, "status", p.status)
+		var err error
+		if p.status == "approved" {
+			err = m.notifyPaid(ctx, p.attemptID, p.chargeID, false)
+		} else {
+			err = m.notifyFailed(ctx, p.attemptID, p.chargeID, p.reason)
+		}
+		if err != nil {
+			slog.Error("다시 알리기 실패", "chargeId", p.chargeID, "err", err)
+			if firstErr == nil {
+				firstErr = err
+			}
 		}
 	}
-	return nil
+	return firstErr
 }
 
 func (m *Module) reconcileOne(ctx context.Context, a attempt, now time.Time) error {
@@ -584,6 +682,7 @@ func (m *Module) reconcileOne(ctx context.Context, a attempt, now time.Time) err
 		return m.settleFailed(ctx, a.id, "lookup_"+string(st))
 	case portpay.StatusAuthOnly:
 		// 승인 요청이 토스에 닿지 않았다. 예약이 아직 유효하면 같은 멱등키로 다시 요청한다.
+		// 승인 요청 전에 서버가 멈춘 경우도 여기로 온다 (장부는 "요청됨", 대여는 아직 "결제 대기"일 수 있다).
 		if a.status == "requested" && a.paymentKey != nil {
 			ok := true
 			if a.prepaid() {
@@ -592,15 +691,17 @@ func (m *Module) reconcileOne(ctx context.Context, a attempt, now time.Time) err
 					return err
 				}
 			}
-			if ok {
-				actx, cancel := context.WithTimeout(ctx, m.cfg.ApproveTimeout)
-				out, err := m.gw.Approve(actx, portpay.ApproveRequest{
-					OrderID: a.orderID, PaymentKey: *a.paymentKey, Amount: a.amount, IdempotencyKey: a.id,
-				})
-				cancel()
-				if err == nil && out != portpay.OutcomeUnknown {
-					return m.applyOutcome(ctx, a.id, out)
-				}
+			if !ok {
+				// 예약이 끝났다. 토스에 승인이 닿지 않았으므로 돈은 나가지 않았다.
+				return m.reservationGone(ctx, a.id)
+			}
+			actx, cancel := context.WithTimeout(ctx, m.cfg.ApproveTimeout)
+			out, err := m.gw.Approve(actx, portpay.ApproveRequest{
+				OrderID: a.orderID, PaymentKey: *a.paymentKey, Amount: a.amount, IdempotencyKey: a.id,
+			})
+			cancel()
+			if err == nil && out != portpay.OutcomeUnknown {
+				return m.applyOutcome(ctx, a.id, out)
 			}
 		}
 	}
@@ -686,6 +787,10 @@ func (m *Module) ProcessRefunds(ctx context.Context) (int, error) {
 	return len(list), firstErr
 }
 
+// keepIfOtherApproved 는 환불을 끝낼 때 붙이는 조건이다. 같은 낼 돈에 승인된 다른 시도가 남아 있으면
+// (두 번째 승인을 환불한 경우) 낼 돈은 "결제 완료"로 둔다. $2 는 환불한 결제 시도다.
+const keepIfOtherApproved = ` AND NOT EXISTS (SELECT 1 FROM payment_attempts o WHERE o.charge_id = $1 AND o.id <> $2 AND o.status = 'approved')`
+
 func (m *Module) refundDone(ctx context.Context, refundID, chargeID, attemptID string) error {
 	return m.db.InTx(ctx, func(tx store.Tx) error {
 		n, err := tx.Exec(ctx, `UPDATE refunds SET status = 'done', resolved_at = $2 WHERE id = $1 AND status = 'requested'`,
@@ -693,7 +798,7 @@ func (m *Module) refundDone(ctx context.Context, refundID, chargeID, attemptID s
 		if err != nil || n == 0 {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE charges SET status = 'refunded' WHERE id = $1 AND status = 'paid'`, chargeID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE charges SET status = 'refunded' WHERE id = $1 AND status = 'paid'`+keepIfOtherApproved, chargeID, attemptID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE payment_attempts SET status = 'cancelled' WHERE id = $1 AND status = 'approved'`, attemptID)
@@ -745,14 +850,21 @@ func (m *Module) signal(ctx context.Context, orderID string) error {
 }
 
 // markNeedsReview 는 5분이 지나도 결과를 모르는 시도를 "확인 필요"로 돌리고 예약을 풀어 준다.
+// 선결제는 대여에 알릴 때까지 통지 시각을 비워 두어, 알림이 실패해도 대사가 다시 알린다.
 func (m *Module) markNeedsReview(ctx context.Context, a attempt) error {
-	n, err := m.db.Exec(ctx, `UPDATE payment_attempts SET status = 'needs_review' WHERE id = $1 AND status = 'requested'`, a.id)
+	var notified *time.Time
+	if !a.prepaid() {
+		now := m.clock.Now()
+		notified = &now // 추가 요금은 미납으로 남는다. 시도가 "확인 필요"인 동안 새 결제는 막는다
+	}
+	n, err := m.db.Exec(ctx, `UPDATE payment_attempts SET status = 'needs_review', gate_notified_at = $2
+		WHERE id = $1 AND status = 'requested'`, a.id, notified)
 	if err != nil || n == 0 {
 		return err
 	}
 	slog.Warn("결제 확인 필요", "orderId", a.orderID)
 	if !a.prepaid() {
-		return nil // 추가 요금은 미납으로 남는다. 시도가 "확인 필요"인 동안 새 결제는 막는다
+		return nil
 	}
-	return m.rentalGate().OnFailed(ctx, a.chargeID, "needs_review")
+	return m.notifyFailed(ctx, a.id, a.chargeID, "needs_review")
 }

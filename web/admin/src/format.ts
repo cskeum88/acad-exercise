@@ -15,6 +15,8 @@ export const REFUND_REASON_LABEL: Record<string, string> = {
   hold_expired: '예약 유지 시간 초과',
   paid_too_late: '풀린 예약의 늦은 승인',
   device_reported: '이용 전 고장 신고',
+  pay_deadline: '결제 제한 시간 초과',
+  duplicate_payment: '같은 요금의 두 번째 승인',
 }
 /** 낼 돈 종류 */
 export const CHARGE_KIND_LABEL: Record<string, string> = { prepaid: '선결제', extra: '추가 요금' }

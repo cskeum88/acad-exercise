@@ -291,8 +291,12 @@ func TestExpiredReservationIsNotApproved(t *testing.T) {
 	if got := e.confirm(t, co, fakepay.Success, 1500); got != payment.ResultFailed {
 		t.Fatalf("결과 = %s", got)
 	}
-	if e.gw.Charged(co.OrderID) != 0 || e.status(t, "payment_attempts", co.AttemptID) != "expired" || e.status(t, "charges", chg) != "void" {
+	// 장부를 먼저 "요청됨"으로 적은 뒤 예약을 묻는다. 끝난 예약이면 토스에 요청하지 않고 실패로 정리한다.
+	if e.gw.Charged(co.OrderID) != 0 || e.status(t, "payment_attempts", co.AttemptID) != "failed" || e.status(t, "charges", chg) != "void" {
 		t.Fatal("끝난 예약은 승인하지 않아야 함")
+	}
+	if g := e.gate.snapshot(); len(g.failed) != 0 {
+		t.Fatalf("끝난 예약은 대여에 다시 알리지 않음: %+v", g)
 	}
 }
 
@@ -501,4 +505,68 @@ func TestHasUnpaidAndChargeValidation(t *testing.T) {
 
 func fakeApprove(co payment.Checkout, key string) portpay.ApproveRequest {
 	return portpay.ApproveRequest{OrderID: co.OrderID, PaymentKey: key, Amount: co.Amount, IdempotencyKey: co.AttemptID}
+}
+
+// 코드 리뷰 1: 같은 낼 돈에 결제창을 둘 열고 차례로 결제해도 승인은 한 번만 나간다.
+// 두 번째 결제창은 토스에 승인을 요청하지 않고, 이미 냈으니 "완료"로 안내한다.
+func TestSecondCheckoutOfPaidChargeIsNotApproved(t *testing.T) {
+	e := newEnv(t)
+	chg := e.charge(t, payment.KindExtra, 900)
+	first, second := e.checkout(t, chg), e.checkout(t, chg)
+	if got := e.confirm(t, first, fakepay.Success, 900); got != payment.ResultDone {
+		t.Fatalf("첫 결제 = %s", got)
+	}
+	if got := e.confirm(t, second, fakepay.Success, 900); got != payment.ResultDone {
+		t.Fatalf("두 번째 결제창 = %s, 이미 낸 돈이라 완료로 안내해야 함", got)
+	}
+	if e.gw.Charged(second.OrderID) != 0 || e.count(t, `SELECT count(*) FROM payment_attempts WHERE status = 'approved'`) != 1 {
+		t.Fatal("같은 낼 돈이 두 번 승인됨")
+	}
+	var reason string
+	if _, err := store.One(context.Background(), e.db, `SELECT fail_reason FROM payment_attempts WHERE id = $1`, []any{second.AttemptID}, &reason); err != nil {
+		t.Fatal(err)
+	}
+	if e.status(t, "payment_attempts", second.AttemptID) != "expired" || reason != "charge_paid" {
+		t.Fatalf("두 번째 시도 = %s (%s)", e.status(t, "payment_attempts", second.AttemptID), reason)
+	}
+}
+
+// 코드 리뷰 1 방어: 어떤 경로로든 이미 결제된 낼 돈에 승인이 또 들어오면, 그 시도만 환불한다.
+// 환불이 끝나도 낼 돈은 첫 결제로 "결제 완료"인 채로 남는다.
+func TestDuplicateApprovalIsRefunded(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	chg := e.charge(t, payment.KindExtra, 900)
+	first, second := e.checkout(t, chg), e.checkout(t, chg)
+	if got := e.confirm(t, first, fakepay.Success, 900); got != payment.ResultDone {
+		t.Fatalf("첫 결제 = %s", got)
+	}
+	// 예전 버전이나 사람이 남긴 상태: 두 번째 시도가 "요청됨"이고 토스는 승인했다.
+	key := e.gw.Authorize(second.OrderID, 900, fakepay.Success)
+	if _, err := e.gw.Approve(ctx, portpay.ApproveRequest{OrderID: second.OrderID, PaymentKey: key, Amount: 900, IdempotencyKey: second.AttemptID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE payment_attempts SET status = 'requested', payment_key = $2, requested_at = $3 WHERE id = $1`,
+		second.AttemptID, key, t0); err != nil {
+		t.Fatal(err)
+	}
+	e.clock.Advance(2 * time.Minute)
+	if _, err := e.pay.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM refunds WHERE attempt_id = $1 AND reason = 'duplicate_payment'`, second.AttemptID); n != 1 {
+		t.Fatalf("두 번째 승인의 환불 요청 = %d건", n)
+	}
+	if _, err := e.pay.ProcessRefunds(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if e.status(t, "payment_attempts", second.AttemptID) != "cancelled" || e.status(t, "payment_attempts", first.AttemptID) != "approved" {
+		t.Fatal("두 번째 시도만 취소돼야 함")
+	}
+	if e.status(t, "charges", chg) != "paid" {
+		t.Fatalf("낼 돈 = %s, 첫 결제가 남아 있으니 결제 완료여야 함", e.status(t, "charges", chg))
+	}
+	if g := e.gate.snapshot(); len(g.paid)+len(g.tooLate) != 0 {
+		t.Fatalf("추가 요금은 대여에 알리지 않음: %+v", g)
+	}
 }

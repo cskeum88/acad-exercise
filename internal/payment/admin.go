@@ -109,7 +109,7 @@ func (m *Module) ResolveRefund(ctx context.Context, refundID string, done bool) 
 		if _, err := tx.Exec(ctx, `UPDATE refunds SET status = 'done', resolved_at = $2 WHERE id = $1`, refundID, now); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `UPDATE charges SET status = 'refunded' WHERE id = $1 AND status = 'paid'`, chargeID); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE charges SET status = 'refunded' WHERE id = $1 AND status = 'paid'`+keepIfOtherApproved, chargeID, attemptID); err != nil {
 			return err
 		}
 		_, err = tx.Exec(ctx, `UPDATE payment_attempts SET status = 'cancelled' WHERE id = $1 AND status = 'approved'`, attemptID)

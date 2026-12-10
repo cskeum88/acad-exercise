@@ -188,14 +188,20 @@ func (m *Module) SetStatus(ctx context.Context, deviceID, status string) error {
 	}
 	now := m.clock.Now()
 	return m.db.InTx(ctx, func(tx store.Tx) error {
-		var busy bool
-		found, err := store.One(ctx, tx, `SELECT EXISTS (SELECT 1 FROM rentals r WHERE r.device_id = d.id AND r.status IN `+activeStatuses+` AND `+notStale+`)
-			FROM devices d WHERE d.id = $2 FOR UPDATE OF d`, []any{now, deviceID}, &busy)
+		// 기기를 먼저 잠그고, 진행 중인 대여는 다음 문장에서 본다. 예약이 기기를 공유 잠금한 채 끝나기를 기다렸다면
+		// 그 예약이 넣은 대여는 새 문장에서만 보인다(문장마다 그 시작 시점의 데이터를 읽는다).
+		var exists bool
+		found, err := store.One(ctx, tx, `SELECT true FROM devices WHERE id = $1 FOR UPDATE`, []any{deviceID}, &exists)
 		if err != nil {
 			return err
 		}
 		if !found {
 			return ErrDeviceNotFound
+		}
+		var busy bool
+		if _, err := store.One(ctx, tx, `SELECT EXISTS (SELECT 1 FROM rentals r WHERE r.device_id = $2 AND r.status IN `+activeStatuses+` AND `+notStale+`)`,
+			[]any{now, deviceID}, &busy); err != nil {
+			return err
 		}
 		if busy && status != "active" {
 			return ErrDeviceBusy
