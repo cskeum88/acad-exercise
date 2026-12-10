@@ -11,13 +11,14 @@ import (
 
 	fakeclock "campusmobility/internal/adapter/fake/clock"
 	fakepay "campusmobility/internal/adapter/fake/payment"
-	fakerules "campusmobility/internal/adapter/fake/rulesource"
 	"campusmobility/internal/adapter/postgres"
 	"campusmobility/internal/adapter/postgres/pgtest"
+	"campusmobility/internal/audit"
 	"campusmobility/internal/payment"
 	"campusmobility/internal/port/store"
 	"campusmobility/internal/rental"
 	"campusmobility/internal/rules"
+	"campusmobility/internal/user"
 )
 
 var t0 = time.Date(2026, 3, 2, 9, 0, 0, 0, time.UTC)
@@ -47,6 +48,7 @@ type env struct {
 	pay    *payment.Module
 	rental *rental.Module
 	rules  *switchableRules
+	people *user.Module
 }
 
 func newEnv(t *testing.T) *env {
@@ -56,7 +58,7 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := rules.Load(ctx, fakerules.New(string(content)))
+	loaded, err := rules.FromContent(content)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +68,8 @@ func newEnv(t *testing.T) *env {
 		ApproveTimeout: 60 * time.Second, WaitForResult: 2 * time.Second,
 		ReconcileAfter: 60 * time.Second, ReviewAfter: 5 * time.Minute,
 	})
-	e.rental = rental.New(e.db, e.clock, e.rules, e.pay)
+	e.people = user.New(e.db, e.clock, e.rules)
+	e.rental = rental.New(e.db, e.clock, rental.Deps{Rules: e.rules, Payment: e.pay, Eligible: e.people, Audit: audit.New(e.clock)})
 	e.pay.SetGate(e.rental)
 	t.Cleanup(e.pay.Wait)
 	if err := e.rental.EnsureDemoDevices(ctx); err != nil {
@@ -78,17 +81,28 @@ func newEnv(t *testing.T) *env {
 	return e
 }
 
+// users 는 위치 동의와 면허 확인을 마친 학생 n명을 만든다.
 func (e *env) users(t *testing.T, n int) []string {
 	t.Helper()
 	ids := make([]string, n)
 	for i := range ids {
 		ids[i] = fmt.Sprintf("usr_%03d", i)
-		if _, err := e.db.Exec(context.Background(), `INSERT INTO users (id, subject_id, name, role, created_at)
-			VALUES ($1, $2, $3, 'student', $4)`, ids[i], fmt.Sprintf("2026%04d", i), "학생", t0); err != nil {
+		if _, err := e.db.Exec(context.Background(), `INSERT INTO users (id, subject_id, name, role, created_at, location_consent_at, license_confirmed_at)
+			VALUES ($1, $2, $3, 'student', $4, $4, $4)`, ids[i], fmt.Sprintf("2026%04d", i), "학생", t0); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return ids
+}
+
+// newcomer 는 아직 아무 동의도 하지 않은 학생이다.
+func (e *env) newcomer(t *testing.T, id string) string {
+	t.Helper()
+	if _, err := e.db.Exec(context.Background(), `INSERT INTO users (id, subject_id, name, role, created_at)
+		VALUES ($1, $1, '새 학생', 'student', $2)`, id, t0); err != nil {
+		t.Fatal(err)
+	}
+	return id
 }
 
 func (e *env) count(t *testing.T, sql string, args ...any) int {
@@ -396,5 +410,110 @@ func TestLatePaymentAfterReleaseIsReported(t *testing.T) {
 	}
 	if err := e.rental.OnPaid(context.Background(), "chg_x"); !errors.Is(err, rental.ErrNotConfirming) {
 		t.Fatalf("승인 확인 중이 아닌 대여: %v", err)
+	}
+}
+
+// 예약 자격 (F34): 위치 동의 → 면허 확인(킥보드만) → 미납 순으로 거부하고, 거부되면 아무것도 남기지 않는다.
+func TestReserveChecksEligibility(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	u := e.newcomer(t, "usr_new")
+
+	if _, err := e.rental.Reserve(ctx, u, "dev_k0001"); !errors.Is(err, rental.ErrNoConsent) {
+		t.Fatalf("위치 동의 전에는 NO_CONSENT 여야 함: %v", err)
+	}
+	if err := e.people.RecordConsents(ctx, u, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.rental.Reserve(ctx, u, "dev_k0001"); !errors.Is(err, rental.ErrLicenseRequired) {
+		t.Fatalf("킥보드는 면허 확인 전에 LICENSE_REQUIRED 여야 함: %v", err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM rentals`); n != 0 {
+		t.Fatalf("거부된 예약이 남음: %d건", n)
+	}
+	if n := e.count(t, `SELECT count(*) FROM charges`); n != 0 {
+		t.Fatalf("거부된 예약의 낼 돈이 남음: %d건", n)
+	}
+
+	// 전기자전거는 운영 규칙(license.required_kinds)에 없으므로 면허 확인 없이 예약된다.
+	res, err := e.rental.Reserve(ctx, u, "dev_b0001")
+	if err != nil {
+		t.Fatalf("전기자전거는 면허 확인 없이 예약돼야 함: %v", err)
+	}
+	if res.Checkout.Amount != e.rules.Get().Fees["ebike"].PrepaidFee {
+		t.Fatalf("선결제 금액이 운영 규칙과 다름: %d", res.Checkout.Amount)
+	}
+
+	// 규칙이 바뀌어 전기자전거도 면허가 필요해지면, 다음 예약부터 적용된다.
+	r := e.rules.Get()
+	r.License.RequiredKinds = []string{"kickboard", "ebike"}
+	e.rules.set(r)
+	v := e.newcomer(t, "usr_new2")
+	if err := e.people.RecordConsents(ctx, v, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.rental.Reserve(ctx, v, "dev_k0002"); !errors.Is(err, rental.ErrLicenseRequired) {
+		t.Fatalf("면허 확인 전이면 거부돼야 함: %v", err)
+	}
+	if err := e.people.RecordConsents(ctx, v, false, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.rental.Reserve(ctx, v, "dev_k0002"); err != nil {
+		t.Fatalf("동의와 면허 확인을 마치면 예약돼야 함: %v", err)
+	}
+}
+
+func TestReserveRejectsUnpaid(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	u := e.users(t, 1)[0]
+	// 지난 이용의 추가 요금이 미납(open)으로 남아 있다.
+	if _, err := e.db.Exec(ctx, `INSERT INTO charges (id, user_id, kind, amount, order_name, status, created_at)
+		VALUES ('chg_extra', $1, 'extra', 500, '추가 요금', 'open', $2)`, u, t0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.rental.Reserve(ctx, u, "dev_k0001"); !errors.Is(err, rental.ErrUnpaid) {
+		t.Fatalf("미납이 있으면 UNPAID 여야 함: %v", err)
+	}
+	if !e.available(t)["K0001"] {
+		t.Fatal("거부된 예약이 기기를 잡고 있음")
+	}
+}
+
+func TestReserveUnknownDevice(t *testing.T) {
+	e := newEnv(t)
+	u := e.users(t, 1)[0]
+	if _, err := e.rental.Reserve(context.Background(), u, "dev_none"); !errors.Is(err, rental.ErrDeviceUnavailable) {
+		t.Fatalf("없는 기기는 DEVICE_UNAVAILABLE 여야 함: %v", err)
+	}
+}
+
+// 반납 위치를 받으면 같은 트랜잭션에서 접근 기록이 남는다 (F22, 원칙 7). 기록은 고치거나 지울 수 없다.
+func TestReturnRecordsLocationAccess(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	u := e.users(t, 1)[0]
+	res, err := e.rental.Reserve(ctx, u, "dev_k0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.payFor(t, res, fakepay.Success); got != payment.ResultDone {
+		t.Fatalf("결제 결과: %s", got)
+	}
+	if _, err := e.rental.Start(ctx, u, "K0001"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.rental.Return(ctx, u, 37.5, 127.0, "gps"); err != nil {
+		t.Fatal(err)
+	}
+	if n := e.count(t, `SELECT count(*) FROM access_logs WHERE actor_id = $1 AND action = $2 AND target = $3`,
+		u, audit.ActionLocationReceived, res.RentalID); n != 1 {
+		t.Fatalf("반납 위치 수신 기록: %d건", n)
+	}
+	if _, err := e.db.Exec(ctx, `DELETE FROM access_logs`); err == nil {
+		t.Fatal("접근 기록을 지울 수 있으면 안 됨")
+	}
+	if _, err := e.db.Exec(ctx, `UPDATE access_logs SET actor_id = 'x'`); err == nil {
+		t.Fatal("접근 기록을 고칠 수 있으면 안 됨")
 	}
 }

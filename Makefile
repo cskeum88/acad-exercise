@@ -1,9 +1,9 @@
-# 사용법: make test lint typecheck  (② 단계부터 arch 추가)
-GO_PKGS := ./cmd/... ./internal/... ./migrations/... ./web/...
-GO_DIRS := cmd internal migrations web/embed.go
+# 사용법: make test lint typecheck arch
+GO_PKGS := ./cmd/... ./internal/... ./migrations/... ./web/... ./tools/...
+GO_DIRS := cmd internal migrations web/embed.go tools
 COMPOSE := docker compose -f deploy/docker-compose.yml
 
-.PHONY: test cover lint typecheck web build db-up up down e2e
+.PHONY: test cover lint typecheck arch web build db-up up down e2e
 
 ## 테스트 DB(실제 PostgreSQL)를 띄운다. 동시 예약·결제 일치 테스트는 대역 DB 로 돌리지 않는다.
 db-up:
@@ -30,6 +30,10 @@ typecheck:
 	@[ -d test/e2e/node_modules ] || npm --prefix test/e2e ci --no-audit --no-fund
 	npm --prefix web/student run typecheck
 	npm --prefix test/e2e run typecheck
+
+## 의존 규칙 검사 (implementation-plan.md 5절)
+arch:
+	go run ./tools/archcheck
 
 web:
 	@[ -d web/student/node_modules ] || npm --prefix web/student ci --no-audit --no-fund

@@ -29,8 +29,15 @@ test('walking skeleton: reserve, pay, start, return', async ({ browser }) => {
 
   // AD-U002: B 의 목록은 A 가 예약을 누른 뒤 약 7초 안에 바뀐다 (조회 목록 2초 + 화면 폴링 5초).
   // A 가 결제하는 동안에도 B 쪽 시간을 재도록 기다림을 먼저 걸어 둔다.
-  const reservedAt = Date.now()
+  // 처음 킥보드를 예약하면 위치정보 동의 → 면허 확인을 거친다. 예약은 license-agree 에서 만들어진다.
   await pa.getByTestId('reserve-K0001').click()
+  await expect(pa.getByTestId('consent-dialog')).toBeVisible()
+  await pa.getByTestId('consent-agree').click()
+  await expect(pa.getByTestId('license-dialog')).toBeVisible()
+  await expect(pa.getByTestId('license-agree')).toBeDisabled()
+  await pa.getByTestId('license-check').check()
+  const reservedAt = Date.now()
+  await pa.getByTestId('license-agree').click()
   const hidden = expect(pb.getByTestId('device-K0001'))
     .toHaveCount(0, { timeout: 8000 })
     .then(() => Date.now() - reservedAt)
@@ -65,5 +72,21 @@ test('walking skeleton: reserve, pay, start, return', async ({ browser }) => {
   test.info().annotations.push({ type: 'list-update-ms (reappear)', description: String(backMs) })
 
   await a.context.close()
+  await b.context.close()
+})
+
+// 예약을 만들지 않으므로 첫 시나리오(같은 DB)에 영향이 없다.
+test('consent dialog: cancel keeps browsing without reserving', async ({ browser }) => {
+  const b = await login(browser, 'student-b')
+  const pb = b.page
+  await expect(pb.getByTestId('device-B0001')).toBeVisible()
+  await pb.getByTestId('reserve-B0001').click()
+  await expect(pb.getByTestId('consent-dialog')).toBeVisible()
+  await pb.getByTestId('consent-cancel').click()
+  await expect(pb.getByTestId('consent-dialog')).toHaveCount(0)
+  expect(new URL(pb.url()).pathname).toBe('/')
+  await expect(pb.getByTestId('device-list')).toBeVisible()
+  await expect(pb.getByTestId('device-B0001')).toBeVisible()
+  await expect(pb.getByTestId('rental-status')).toHaveCount(0)
   await b.context.close()
 })

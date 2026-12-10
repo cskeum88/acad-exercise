@@ -89,7 +89,9 @@ func (c Config) Validate() error {
 	switch c.PaymentAdapter {
 	case "fake":
 	case "toss":
-		return errors.New("PAYMENT_ADAPTER=toss 는 아직 구현되지 않았습니다 (② 단계)")
+		if c.TossClientKey == "" || c.TossSecretKey == "" {
+			return errors.New("토스 결제를 쓰려면 TOSS_CLIENT_KEY 와 TOSS_SECRET_KEY 가 필요합니다")
+		}
 	default:
 		return fmt.Errorf("PAYMENT_ADAPTER 는 fake 또는 toss 여야 합니다: %q", c.PaymentAdapter)
 	}

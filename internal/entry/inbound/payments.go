@@ -1,8 +1,10 @@
-// Package inbound 는 외부가 시스템을 부르는 입구다. 결제창 리다이렉트를 받는다.
-// TODO(②): 토스 웹훅(신호로만 쓰고 결과는 조회), TODO(④): 셔틀 위치 수신.
+// Package inbound 는 외부가 시스템을 부르는 입구다. 결제창 리다이렉트와 토스 웹훅을 받는다.
+// TODO(④): 셔틀 위치 수신.
 package inbound
 
 import (
+	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -19,6 +21,27 @@ type Payments struct {
 func (p *Payments) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /payments/success", p.success)
 	mux.HandleFunc("GET /payments/fail", p.fail)
+	mux.HandleFunc("POST /webhooks/toss", p.webhook)
+}
+
+// webhook 은 토스 웹훅을 신호로만 쓴다. 본문에서 주문번호만 꺼내 토스에 다시 조회하게 하고, 항상 200 으로 답한다.
+// 본문의 상태·금액은 믿지 않는다 (원칙 14). 결제 상태 변경 이벤트는 data.orderId, 그 밖의 형식은 orderId 를 본다.
+func (p *Payments) webhook(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		OrderID string `json:"orderId"`
+		Data    struct {
+			OrderID string `json:"orderId"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&body); err != nil {
+		slog.Warn("토스 웹훅 본문을 읽지 못함", "err", err)
+	}
+	orderID := body.Data.OrderID
+	if orderID == "" {
+		orderID = body.OrderID
+	}
+	p.Payment.Signal(orderID)
+	w.WriteHeader(http.StatusOK)
 }
 
 // success 는 장부 금액으로 승인을 요청한다. 5초 안에 끝나면 결과로, 아니면 "결제 확인 중"으로 보낸다.

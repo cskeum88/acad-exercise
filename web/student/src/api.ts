@@ -73,6 +73,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     }
     throw new ApiError(res.status, code, message)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }
 
@@ -81,6 +82,7 @@ export const api = {
   nearby: () => request<Nearby>('GET', '/api/nearby'),
   reserve: (deviceId: string) => request<Reservation>('POST', '/api/reservations', { deviceId }),
   start: (code: string) => request<{ startedAt: string }>('POST', '/api/rentals/start', { code }),
+  consent: (c: { location?: true; license?: true }) => request<void>('POST', '/api/me/consents', c),
   giveBack: (lat: number, lng: number, source: 'gps' | 'map') =>
     request<ReturnResult>('POST', '/api/rentals/return', { lat, lng, source }),
 }

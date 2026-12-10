@@ -483,6 +483,42 @@ func (m *Module) reconcileOne(ctx context.Context, a attempt, now time.Time) err
 	return nil
 }
 
+// Signal 은 토스 웹훅이 알려 준 주문을 바로 토스에 조회해, 확정된 결과만 반영한다 (원칙 14, F25).
+// 웹훅 내용은 믿지 않는다. 확정되지 않았으면 아무것도 하지 않고 1분 대사에 맡긴다.
+// 웹훅에 바로 답하도록 뒤에서 처리한다 (Wait 로 기다릴 수 있다).
+func (m *Module) Signal(orderID string) {
+	if orderID == "" {
+		return
+	}
+	m.bg.Go(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), m.cfg.ApproveTimeout)
+		defer cancel()
+		if err := m.signal(ctx, orderID); err != nil {
+			slog.Error("웹훅 신호 처리 실패", "orderId", orderID, "err", err)
+		}
+	})
+}
+
+func (m *Module) signal(ctx context.Context, orderID string) error {
+	var a attempt
+	found, err := store.One(ctx, m.db, `SELECT `+attemptCols+` FROM payment_attempts
+		WHERE order_id = $1 AND status IN ('requested', 'needs_review')`, []any{orderID}, scanAttempt(&a)...)
+	if err != nil || !found {
+		return err // 모르는 주문이거나 이미 확정된 주문
+	}
+	st, err := m.gw.Lookup(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	switch st {
+	case portpay.StatusApproved:
+		return m.settleApproved(ctx, a.id)
+	case portpay.StatusFailed, portpay.StatusCanceled:
+		return m.settleFailed(ctx, a.id, "lookup_"+string(st))
+	}
+	return nil // 인증만 됨, 없음, 모름: 대사가 정한다
+}
+
 // markNeedsReview 는 5분이 지나도 결과를 모르는 시도를 "확인 필요"로 돌리고 예약을 풀어 준다.
 func (m *Module) markNeedsReview(ctx context.Context, a attempt) error {
 	n, err := m.db.Exec(ctx, `UPDATE payment_attempts SET status = 'needs_review' WHERE id = $1 AND status = 'requested'`, a.id)

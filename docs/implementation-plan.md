@@ -295,6 +295,7 @@ SQL은 각 도메인 모듈 안에 둔다(예: `internal/rental/store.go`). 저�
 | 결제 → 대여 | "승인해도 되나?" 확인, 결제 결과 알림 | 결제 (`payment.RentalGate`). 결제는 대여를 import하지 않는다 |
 | 대여 → 결제 | 요금 청구, 환불, 미납 여부 | 결제 (`payment.Service`) |
 | 대여 → 이용자 | 위치 동의와 면허 확인 여부 | 이용자 (`user.Eligibility`) |
+| 대여, 감사 경계 → 감사 | 접근 기록 남기기 (반납 위치 수신, 관리자 요청) | 감사 (`audit.Recorder`) |
 | 조회 → 대여 | 이용 가능한 기기 목록 | 대여 (`rental.Availability`) |
 | 조회 → 셔틀 | 셔틀 최신 위치와 도착 예상 | 셔틀 (`shuttle.Positions`) |
 | 모든 모듈 → 운영 규칙 | 현재 규칙 | 운영 규칙 (`rules.Current`) |
@@ -325,8 +326,17 @@ type Service interface {
 //   Reconcile(ctx) (int, error)                                         // 1분 대사
 
 // internal/user — 대여가 부른다
+type Consents struct {
+    Location bool // 위치정보 이용에 동의함 (F02)
+    License  bool // 이 종류에 면허 확인이 필요 없거나 확인함 (F29). 필요한 종류는 운영 규칙 license.required_kinds
+}
 type Eligibility interface {
     Check(ctx context.Context, userID string, kind DeviceKind) (Consents, error) // 위치 동의, 면허 확인 여부
+}
+
+// internal/audit — 대여(반납 위치 수신)와 감사 경계(관리자 요청)가 부른다. 기록이 들어오는 곳은 이 두 곳뿐이다 (C8)
+type Recorder interface {
+    Record(ctx context.Context, q store.Tx, e Entry) error // 부르는 쪽 트랜잭션 안에서 추가만 한다. 실패하면 하던 일을 멈춘다
 }
 
 // internal/rental — 조회가 2초마다 부른다
@@ -426,11 +436,13 @@ CREATE UNIQUE INDEX attempts_one_inflight_per_charge ON payment_attempts (charge
 |---|---|---|---|
 | 토스 결제 성공 리다이렉트 | GET `/payments/success` | paymentKey, orderId, amount | `amount`가 장부와 다르면 승인하지 않고 실패로 기록한다. 같으면 장부 금액으로 승인을 요청한다. 5초 안에 끝나면 결과 화면으로, 아니면 "결제 확인 중" 화면으로 보내고 뒤에서 60초까지 기다린다 |
 | 토스 결제 실패 리다이렉트 | GET `/payments/fail` | code, message, orderId | 결제 시도를 실패로 기록하고 예약 화면으로 보낸다 |
-| 토스 웹훅 | POST `/webhooks/toss` | 토스 형식 | 내용은 믿지 않는다. 그 주문을 즉시 토스에 조회해 확정된 결과만 반영하고, 확정되지 않았으면 대사에 맡긴다. 항상 200 |
+| 토스 웹훅 | POST `/webhooks/toss` | 토스 형식 | 내용은 믿지 않는다. 주문번호(`data.orderId`, 없으면 `orderId`)만 꺼내, 그 주문을 즉시 토스에 조회해 확정된 결과(승인, 실패, 취소)만 반영하고, 확정되지 않았으면 대사에 맡긴다. 항상 200으로 바로 답하고 조회는 뒤에서 한다 |
 | 셔틀 위치 | POST `/ingest/shuttles` | 헤더 `Authorization: Bearer {단말 키}`, 본문 `lat`, `lng`, `sentAt` | 204. 키가 틀리면 401 (3.6) |
 | SSO 로그인 콜백 | GET `/auth/callback` | 프로토콜에 따름 (A2) | 세션 쿠키 발급. 첫 로그인이면 계정 생성 |
 
 **관리자 화면 → 시스템** (`/api/admin/` 아래. 교내 IP에서만 열리고 모든 요청이 감사 경계를 지난다)
+
+감사 경계는 요청을 처리하기 전에 기록부터 남긴다. 로그인하지 않았거나 관리자가 아닌 요청도 거부하기 전에 기록한다. 로그인하지 않았으면 401 `UNAUTHENTICATED`, 관리자가 아니면 403 `FORBIDDEN`이다. 기록을 남기지 못하면 503 `AUDIT_UNAVAILABLE`로 거부한다(기록 누락 0건).
 
 | 기능 | 요청 | 피처 |
 |---|---|---|
@@ -501,7 +513,7 @@ extra_fee = 300      # 임시값
 | `DEMO_PASSWORD` | 문자열 | 가짜 로그인 비밀번호. `dev`, `demo`에서 필수 |
 | `DATABASE_URL` | 접속 문자열 | PostgreSQL 18 |
 | `RULES_DIR` | 예: `/rules` | 운영 규칙 폴더 |
-| `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY` | 키 | 주문번호로 조회할 수 있는 종류의 키(A3) |
+| `TOSS_CLIENT_KEY`, `TOSS_SECRET_KEY` | 키 | 주문번호로 조회할 수 있는 종류의 키(A3). 토스 개발자센터의 "API 개별 연동 키"(`test_ck_`·`test_sk_`, 실결제는 `live_`). 결제위젯 키(`gck`·`gsk`)는 조회가 거부된다 |
 | `PUBLIC_BASE_URL` | 예: `https://도메인` | 결제 리다이렉트 주소와 QR 주소 |
 | `POLL_SECONDS` | 5 (최대 7) | 화면 폴링 간격 |
 | `SESSION_SECRET` | 32바이트 이상 | 세션 쿠키 서명. `prod`에서 필수. `dev`, `demo`에서 비우면 시작할 때마다 임시 값을 만든다(재시작하면 다시 로그인) |
@@ -545,6 +557,7 @@ architecture.md 5절 "의존 규칙"을 코드의 실제 import 관계와 대조
 
 - **도구**: 직접 만든 검사 `tools/archcheck`. Go 기본 명령 `go list -json ./...`의 import 목록(테스트 파일 제외)을 읽어 규칙과 비교한다. 외부 도구는 쓰지 않는다.
 - **규칙은 architecture.md의 직역이다.** 규칙마다 출처를 주석으로 남긴다. 새 규칙이 필요하면 architecture.md에 먼저 적는다.
+- **허용 목록** (2026-12-10): `github.com/BurntSushi/toml`을 `internal/rules`에만 허용한다. 운영 규칙 포트는 파일 내용(바이트)만 돌려주므로 형식 해석은 운영 규칙 모듈이 맡는다. 외부 시스템이 아니라 형식 해석 라이브러리라 원칙 6(외부 연동은 포트 뒤에)의 대상이 아니다.
 - `cmd/server`는 모든 것을 조립하는 곳이라 검사에서 뺀다.
 
 | # | architecture.md 규칙 | 검사 방법 |

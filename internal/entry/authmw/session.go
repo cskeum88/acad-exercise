@@ -86,21 +86,35 @@ func FromContext(ctx context.Context) (Session, bool) {
 	return s, ok
 }
 
+// Lookup 은 요청의 세션 쿠키를 확인한다. 없거나 틀리거나 만료됐으면 false 다.
+func (m *Manager) Lookup(r *http.Request) (Session, bool) {
+	c, err := r.Cookie(sessionCookie)
+	if err != nil {
+		return Session{}, false
+	}
+	return m.Decode(c.Value)
+}
+
+// WithSession 은 확인한 세션을 요청 문맥에 넣는다. FromContext 로 꺼낸다.
+func WithSession(ctx context.Context, s Session) context.Context {
+	return context.WithValue(ctx, ctxKey{}, s)
+}
+
+// Unauthenticated 는 401 UNAUTHENTICATED 를 보낸다. 화면은 이것을 보고 로그인 버튼을 보여 준다.
+func Unauthenticated(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(http.StatusUnauthorized)
+	_, _ = w.Write([]byte(`{"code":"UNAUTHENTICATED","message":"로그인이 필요해요"}`))
+}
+
 // RequireUser 는 로그인하지 않은 요청을 401 로 막는다.
 func (m *Manager) RequireUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		c, err := r.Cookie(sessionCookie)
-		var s Session
-		ok := err == nil
-		if ok {
-			s, ok = m.Decode(c.Value)
-		}
+		s, ok := m.Lookup(r)
 		if !ok {
-			w.Header().Set("Content-Type", "application/json; charset=utf-8")
-			w.WriteHeader(http.StatusUnauthorized)
-			_, _ = w.Write([]byte(`{"code":"UNAUTHENTICATED","message":"로그인이 필요해요"}`))
+			Unauthenticated(w)
 			return
 		}
-		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, s)))
+		next.ServeHTTP(w, r.WithContext(WithSession(r.Context(), s)))
 	})
 }

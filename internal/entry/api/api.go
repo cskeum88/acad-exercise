@@ -11,11 +11,13 @@ import (
 	"campusmobility/internal/entry/authmw"
 	"campusmobility/internal/query"
 	"campusmobility/internal/rental"
+	"campusmobility/internal/user"
 )
 
 // API 는 학생용 HTTP API 다.
 type API struct {
 	Rentals  *rental.Module
+	Users    *user.Module
 	Query    *query.Module
 	Sessions *authmw.Manager
 }
@@ -25,6 +27,7 @@ func (a *API) Register(mux *http.ServeMux) {
 	auth := a.Sessions.RequireUser
 	mux.Handle("GET /api/nearby", auth(http.HandlerFunc(a.nearby)))
 	mux.Handle("GET /api/me/rental", auth(http.HandlerFunc(a.myRental)))
+	mux.Handle("POST /api/me/consents", auth(http.HandlerFunc(a.consents)))
 	mux.Handle("POST /api/reservations", auth(http.HandlerFunc(a.reserve)))
 	mux.Handle("POST /api/rentals/start", auth(http.HandlerFunc(a.start)))
 	mux.Handle("POST /api/rentals/return", auth(http.HandlerFunc(a.ret)))
@@ -39,6 +42,7 @@ var statusByCode = map[string]int{
 	"DEVICE_TAKEN": http.StatusConflict, "ALREADY_ACTIVE": http.StatusConflict, "DEVICE_UNAVAILABLE": http.StatusConflict,
 	"NO_RESERVATION": http.StatusConflict, "WRONG_DEVICE": http.StatusBadRequest, "HOLD_EXPIRED": http.StatusConflict,
 	"NOT_IN_USE": http.StatusConflict, "BAD_REQUEST": http.StatusBadRequest,
+	"NO_CONSENT": http.StatusForbidden, "LICENSE_REQUIRED": http.StatusForbidden, "UNPAID": http.StatusForbidden,
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -117,6 +121,27 @@ func utcPtr(t *time.Time) *time.Time {
 	}
 	u := t.UTC()
 	return &u
+}
+
+// consents 는 위치정보 이용 동의와 면허 확인을 기록한다 (F02, F29). 보낸 항목은 true 여야 한다.
+func (a *API) consents(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Location *bool `json:"location"`
+		License  *bool `json:"license"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	location, license := req.Location != nil, req.License != nil
+	if (!location && !license) || (location && !*req.Location) || (license && !*req.License) {
+		writeJSON(w, http.StatusBadRequest, apiError{"BAD_REQUEST", "동의할 항목을 true 로 보내 주세요"})
+		return
+	}
+	if err := a.Users.RecordConsents(r.Context(), userID(r), location, license); err != nil {
+		writeErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (a *API) reserve(w http.ResponseWriter, r *http.Request) {

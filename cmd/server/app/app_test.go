@@ -3,7 +3,9 @@ package app_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -12,13 +14,16 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"campusmobility/cmd/server/app"
 	fakeclock "campusmobility/internal/adapter/fake/clock"
 	fakerules "campusmobility/internal/adapter/fake/rulesource"
+	"campusmobility/internal/adapter/postgres"
 	"campusmobility/internal/adapter/postgres/pgtest"
+	"campusmobility/internal/port/store"
 )
 
 func env(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
@@ -71,7 +76,7 @@ func TestConfigRejectsBadValues(t *testing.T) {
 		"모르는 인증":     {"AUTH_ADAPTER", "ldap"},
 		"모르는 결제":     {"PAYMENT_ADAPTER", "card"},
 		"SSO 미구현":    {"AUTH_ADAPTER", "sso"},
-		"토스 미구현":     {"PAYMENT_ADAPTER", "toss"},
+		"토스 키 없음":    {"PAYMENT_ADAPTER", "toss"},
 		"짧은 세션 비밀값":  {"SESSION_SECRET", "short"},
 	}
 	for name, kv := range cases {
@@ -205,6 +210,7 @@ func TestWalkingSkeletonOverHTTP(t *testing.T) {
 	}
 	A.login("student-a", "pw")
 	B.login("student-b", "pw")
+	B.json("POST", "/api/me/consents", map[string]bool{"location": true, "license": true}, http.StatusNoContent, nil)
 
 	var me struct {
 		Rental *struct {
@@ -233,6 +239,17 @@ func TestWalkingSkeletonOverHTTP(t *testing.T) {
 			Kind string `json:"kind"`
 			URL  string `json:"url"`
 		} `json:"checkout"`
+	}
+	// 처음 킥보드를 예약하면 위치 동의(F02) → 면허 확인(F29)을 거친다 (F34).
+	for _, step := range []struct{ code, consent string }{{"NO_CONSENT", "location"}, {"LICENSE_REQUIRED", "license"}} {
+		res, body := A.do("POST", "/api/reservations", map[string]string{"deviceId": "dev_k0001"})
+		if res.StatusCode != http.StatusForbidden || !strings.Contains(body, `"code":"`+step.code+`"`) {
+			t.Fatalf("%s 여야 함: %d %s", step.code, res.StatusCode, body)
+		}
+		A.json("POST", "/api/me/consents", map[string]bool{step.consent: true}, http.StatusNoContent, nil)
+	}
+	if res, _ := A.do("POST", "/api/me/consents", map[string]bool{"location": false}); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("false 동의: %d", res.StatusCode)
 	}
 	A.json("POST", "/api/reservations", map[string]string{"deviceId": "dev_k0001"}, http.StatusCreated, &rsv)
 	if rsv.Checkout.Kind != "demo" || !strings.HasPrefix(rsv.Checkout.URL, "/demo/pay?") || rsv.Amount != 1500 {
@@ -337,6 +354,7 @@ func TestTamperedAmountIsRejectedOverHTTP(t *testing.T) {
 	t.Cleanup(srv.Close)
 	A := newClient(t, srv.URL)
 	A.login("student-a", "pw")
+	A.json("POST", "/api/me/consents", map[string]bool{"location": true, "license": true}, http.StatusNoContent, nil)
 	var rsv struct {
 		OrderID string `json:"orderId"`
 	}
@@ -344,5 +362,295 @@ func TestTamperedAmountIsRejectedOverHTTP(t *testing.T) {
 	res, _ := A.form("/demo/pay", url.Values{"orderId": {rsv.OrderID}, "amount": {"10"}, "behavior": {"success"}})
 	if got := res.Request.URL.Query().Get("payment"); got != "failed" || a.FakePay.Charged(rsv.OrderID) != 0 {
 		t.Fatalf("바뀐 금액: 결과 %q, 결제 %d회", got, a.FakePay.Charged(rsv.OrderID))
+	}
+}
+
+func newApp(t *testing.T, cfg app.Config, o app.Overrides) (*app.App, *httptest.Server) {
+	t.Helper()
+	rulesFile, err := os.ReadFile("../../../rules/rules.toml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.DB == nil {
+		o.DB = pgtest.New(t)
+	}
+	if o.RuleSource == nil {
+		o.RuleSource = fakerules.New(string(rulesFile))
+	}
+	o.Insecure = true
+	a, err := app.New(context.Background(), cfg, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(a.Close)
+	srv := httptest.NewServer(a.Handler)
+	t.Cleanup(srv.Close)
+	return a, srv
+}
+
+func count(t *testing.T, db *postgres.DB, sql string, args ...any) int {
+	t.Helper()
+	var n int
+	if _, err := store.One(context.Background(), db, sql, args, &n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+var devCfg = app.Config{Mode: "dev", AuthAdapter: "fake", PaymentAdapter: "fake", DemoPassword: "pw",
+	DatabaseURL: "unused", PollSeconds: 5, SessionSecret: []byte(strings.Repeat("s", 32))}
+
+// 관리자 API 요청은 로그인 여부와 역할에 상관없이 처리 전에 모두 기록된다 (원칙 7, AD-S003).
+func TestAdminRequestsPassAuditGate(t *testing.T) {
+	a, srv := newApp(t, devCfg, app.Overrides{})
+	anon, student, admin := newClient(t, srv.URL), newClient(t, srv.URL), newClient(t, srv.URL)
+	student.login("student-a", "pw")
+	admin.login("admin", "pw")
+
+	if res, b := anon.do("GET", "/api/admin/dashboard", nil); res.StatusCode != http.StatusUnauthorized || !strings.Contains(b, "UNAUTHENTICATED") {
+		t.Fatalf("로그인 없이: %d %s", res.StatusCode, b)
+	}
+	if res, b := student.do("GET", "/api/admin/dashboard?x=1", nil); res.StatusCode != http.StatusForbidden || !strings.Contains(b, "FORBIDDEN") {
+		t.Fatalf("학생: %d %s", res.StatusCode, b)
+	}
+	if res, b := admin.do("GET", "/api/admin/dashboard", nil); res.StatusCode != http.StatusNotFound || !strings.Contains(b, "NOT_FOUND") {
+		t.Fatalf("관리자 (기능은 ④-b): %d %s", res.StatusCode, b)
+	}
+	if n := count(t, a.DB, `SELECT count(*) FROM access_logs WHERE action = 'admin.request' AND target = 'GET /api/admin/dashboard'`); n != 3 {
+		t.Fatalf("관리자 요청 기록: %d건 (기대 3)", n)
+	}
+	if n := count(t, a.DB, `SELECT count(*) FROM access_logs WHERE actor_role = 'admin' AND (detail->>'allowed')::bool`); n != 1 {
+		t.Fatalf("허용된 관리자 요청 기록: %d건", n)
+	}
+	if n := count(t, a.DB, `SELECT count(*) FROM access_logs WHERE actor_role = 'student' AND detail->>'query' = 'x=1' AND NOT (detail->>'allowed')::bool`); n != 1 {
+		t.Fatalf("거부된 학생 요청 기록: %d건", n)
+	}
+}
+
+// 운영 규칙 파일을 고치면 30초 주기 작업이 반영하고, 틀린 파일은 반영하지 않는다 (AD-M003, 원칙 11).
+func TestRulesReloadJob(t *testing.T) {
+	ctx := context.Background()
+	rulesFile, _ := os.ReadFile("../../../rules/rules.toml")
+	src := fakerules.New(string(rulesFile))
+	a, _ := newApp(t, devCfg, app.Overrides{RuleSource: src})
+	var reload func(context.Context) error
+	for _, j := range a.Jobs {
+		if j.Name == "운영 규칙" {
+			if j.Every != 30*time.Second {
+				t.Fatalf("다시 읽기 주기: %v", j.Every)
+			}
+			reload = j.Run
+		}
+	}
+	if reload == nil {
+		t.Fatal("운영 규칙 작업이 없음")
+	}
+	fee := func() int64 {
+		if err := a.Query.Refresh(ctx); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range a.Query.Nearby().Devices {
+			if d.Number == "K0001" {
+				return d.PrepaidFee
+			}
+		}
+		t.Fatal("K0001 없음")
+		return 0
+	}
+	before := fee()
+	src.Set([]byte(strings.Replace(string(rulesFile), "prepaid_fee = 1500", "prepaid_fee = 1700", 1)), time.Now())
+	if err := reload(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := fee(); before != 1500 || got != 1700 {
+		t.Fatalf("요금 %d → %d (기대 1500 → 1700)", before, got)
+	}
+	src.Set([]byte(strings.Replace(string(rulesFile), "prepaid_fee = 1500", "prepaid_fee = 99999", 1)), time.Now())
+	if err := reload(ctx); err == nil {
+		t.Fatal("범위 밖 값을 받아들임")
+	}
+	if got := fee(); got != 1700 {
+		t.Fatalf("틀린 파일이 반영됨: %d", got)
+	}
+	if st := a.Rules.Status(); st.LastError == "" || st.Version != 2 {
+		t.Fatalf("상태 = %+v", st)
+	}
+}
+
+// fakeToss 는 토스 API 를 흉내 낸다. 받은 요청을 기록한다.
+type fakeToss struct {
+	mu            sync.Mutex
+	confirmStatus int    // 승인 요청에 돌려줄 HTTP 상태
+	lookupStatus  string // 주문 조회에 돌려줄 결제 상태
+	confirms      []map[string]any
+	idemKeys      []string
+	lookups       int
+	auth          string
+}
+
+func (f *fakeToss) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.auth = r.Header.Get("Authorization")
+	w.Header().Set("Content-Type", "application/json")
+	switch {
+	case r.Method == "POST" && r.URL.Path == "/v1/payments/confirm":
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		f.confirms = append(f.confirms, body)
+		f.idemKeys = append(f.idemKeys, r.Header.Get("Idempotency-Key"))
+		w.WriteHeader(f.confirmStatus)
+		if f.confirmStatus == http.StatusOK {
+			_, _ = w.Write([]byte(`{"status":"DONE","orderId":"` + body["orderId"].(string) + `"}`))
+		} else {
+			_, _ = w.Write([]byte(`{"code":"PROVIDER_ERROR","message":"잠시 후 다시"}`))
+		}
+	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/payments/orders/"):
+		f.lookups++
+		_, _ = w.Write([]byte(`{"status":"` + f.lookupStatus + `"}`))
+	default:
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (f *fakeToss) set(confirmStatus int, lookupStatus string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.confirmStatus, f.lookupStatus = confirmStatus, lookupStatus
+}
+
+// 토스 결제(테스트 모드) 경로: 결제창 정보 → 장부 금액으로 승인 → 웹훅은 신호로만 쓰고 결과는 조회 (F25, F26).
+func TestTossPaymentOverHTTP(t *testing.T) {
+	toss := &fakeToss{confirmStatus: http.StatusOK, lookupStatus: "DONE"}
+	tossSrv := httptest.NewServer(toss)
+	t.Cleanup(tossSrv.Close)
+	cfg := devCfg
+	cfg.PaymentAdapter, cfg.TossClientKey, cfg.TossSecretKey = "toss", "test_ck_client", "test_sk_secret"
+	a, srv := newApp(t, cfg, app.Overrides{TossAPI: tossSrv.URL})
+	if a.FakePay != nil {
+		t.Fatal("토스를 쓰면 가짜 결제가 없어야 함")
+	}
+	A, B := newClient(t, srv.URL), newClient(t, srv.URL)
+	if res, _ := A.do("GET", "/demo/pay?orderId=x", nil); res.StatusCode != http.StatusNotFound {
+		t.Fatalf("토스를 쓰면 가짜 결제창이 열리면 안 됨: %d", res.StatusCode)
+	}
+	type reservation struct {
+		RentalID, OrderID string
+		Amount            int64
+		Checkout          struct{ Kind, ClientKey, URL string }
+	}
+	reserve := func(c *client, deviceID string) reservation {
+		t.Helper()
+		c.json("POST", "/api/me/consents", map[string]bool{"location": true, "license": true}, http.StatusNoContent, nil)
+		var r reservation
+		c.json("POST", "/api/reservations", map[string]string{"deviceId": deviceID}, http.StatusCreated, &r)
+		return r
+	}
+	status := func(c *client) string {
+		t.Helper()
+		var me struct{ Rental *struct{ Status string } }
+		c.json("GET", "/api/me/rental", nil, http.StatusOK, &me)
+		if me.Rental == nil {
+			return ""
+		}
+		return me.Rental.Status
+	}
+
+	A.login("student-a", "pw")
+	r := reserve(A, "dev_k0001")
+	if r.Checkout.Kind != "toss" || r.Checkout.ClientKey != "test_ck_client" || r.Checkout.URL != "" {
+		t.Fatalf("결제창 정보 = %+v", r.Checkout)
+	}
+	// 토스 결제창에서 인증을 마치고 돌아온다. 주소의 금액이 아니라 장부 금액으로 승인한다.
+	res, _ := A.do("GET", "/payments/success?paymentKey=pk_a&orderId="+r.OrderID+"&amount="+fmt.Sprint(r.Amount), nil)
+	if got := res.Request.URL.Query().Get("payment"); got != "done" || status(A) != "reserved" {
+		t.Fatalf("결과 %q, 상태 %q", got, status(A))
+	}
+	toss.mu.Lock()
+	if len(toss.confirms) != 1 || toss.confirms[0]["amount"] != float64(r.Amount) || toss.confirms[0]["paymentKey"] != "pk_a" || toss.idemKeys[0] == "" {
+		t.Fatalf("승인 요청 = %+v, 멱등키 %v", toss.confirms, toss.idemKeys)
+	}
+	if want := "Basic " + base64.StdEncoding.EncodeToString([]byte("test_sk_secret:")); toss.auth != want {
+		t.Fatalf("인증 헤더 = %q", toss.auth)
+	}
+	toss.mu.Unlock()
+
+	// B: 토스가 승인 요청에 답하지 못했다(모름) → "결제 확인 중". 웹훅이 오면 조회해 확정한다.
+	toss.set(http.StatusInternalServerError, "IN_PROGRESS")
+	B.login("student-b", "pw")
+	rb := reserve(B, "dev_k0002")
+	res, _ = B.do("GET", "/payments/success?paymentKey=pk_b&orderId="+rb.OrderID+"&amount="+fmt.Sprint(rb.Amount), nil)
+	if got := res.Request.URL.Query().Get("payment"); got != "pending" {
+		t.Fatalf("응답 없는 승인: %q", got)
+	}
+	a.Payment.Wait()
+	webhook := func(body string) {
+		t.Helper()
+		res, err := http.Post(srv.URL+"/webhooks/toss", "application/json", strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			t.Fatalf("웹훅 응답 %d (항상 200 이어야 함)", res.StatusCode)
+		}
+		a.Payment.Wait()
+	}
+	// 웹훅 본문이 DONE 이라고 해도 믿지 않는다. 조회 결과가 확정이 아니면 그대로 둔다.
+	webhook(`{"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"` + rb.OrderID + `","status":"DONE"}}`)
+	if got := status(B); got != "confirming" {
+		t.Fatalf("조회가 확정이 아닌데 상태가 바뀜: %q", got)
+	}
+	// 모르는 주문이나 읽을 수 없는 본문도 200 으로 답하고 아무것도 하지 않는다.
+	toss.mu.Lock()
+	lookups := toss.lookups
+	toss.mu.Unlock()
+	webhook(`{"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"ord_unknown"}}`)
+	webhook(`not json`)
+	toss.mu.Lock()
+	if toss.lookups != lookups {
+		t.Fatalf("모르는 주문을 조회함: %d → %d", lookups, toss.lookups)
+	}
+	toss.mu.Unlock()
+
+	toss.set(http.StatusInternalServerError, "DONE")
+	webhook(`{"eventType":"PAYMENT_STATUS_CHANGED","data":{"orderId":"` + rb.OrderID + `"}}`)
+	if got := status(B); got != "reserved" {
+		t.Fatalf("조회가 승인인데 확정되지 않음: %q", got)
+	}
+	if n := count(t, a.DB, `SELECT count(*) FROM charges WHERE status = 'paid'`); n != 2 {
+		t.Fatalf("결제 완료 장부: %d건", n)
+	}
+}
+
+// 범위 밖 값이 든 규칙 파일로 재시작해도, DB 에 저장된 마지막 정상 규칙으로 시작한다 (AD-M003, ② 완료 기준).
+func TestRestartWithBrokenRulesFileKeepsLastGoodRules(t *testing.T) {
+	ctx := context.Background()
+	rulesFile, _ := os.ReadFile("../../../rules/rules.toml")
+	db := pgtest.New(t)
+	good := strings.Replace(string(rulesFile), "prepaid_fee = 1500", "prepaid_fee = 1700", 1)
+	first, _ := newApp(t, devCfg, app.Overrides{DB: db, RuleSource: fakerules.New(good)})
+	first.Close()
+
+	broken := strings.Replace(string(rulesFile), "hold_minutes = 5", "hold_minutes = 0", 1)
+	if broken == string(rulesFile) {
+		t.Fatal("테스트 준비: hold_minutes 를 찾지 못함")
+	}
+	second, _ := newApp(t, devCfg, app.Overrides{DB: db, RuleSource: fakerules.New(broken)})
+	r := second.Rules.Get()
+	if r.Fees["kickboard"].PrepaidFee != 1700 || r.Time.HoldMinutes != 5 || r.Version != 1 {
+		t.Fatalf("마지막 정상 규칙이 아님: 버전 %d, 요금 %d, 유지 %d분", r.Version, r.Fees["kickboard"].PrepaidFee, r.Time.HoldMinutes)
+	}
+	if st := second.Rules.Status(); !strings.Contains(st.LastError, "hold_minutes") {
+		t.Fatalf("파일 오류가 상태에 없음: %+v", st)
+	}
+	if err := second.Query.Refresh(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	// 저장본도 없는 새 DB 에 틀린 파일이면 서버가 시작하지 않는다.
+	cfg := devCfg
+	if _, err := app.New(ctx, cfg, app.Overrides{DB: pgtest.New(t), RuleSource: fakerules.New(broken), Insecure: true}); err == nil {
+		t.Fatal("정상 규칙이 하나도 없는데 시작함")
 	}
 }

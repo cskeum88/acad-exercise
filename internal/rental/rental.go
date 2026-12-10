@@ -16,10 +16,12 @@ import (
 	"strings"
 	"time"
 
+	"campusmobility/internal/audit"
 	"campusmobility/internal/payment"
 	"campusmobility/internal/port/clock"
 	"campusmobility/internal/port/store"
 	"campusmobility/internal/rules"
+	"campusmobility/internal/user"
 )
 
 // Error 는 화면에 보여 줄 수 있는 실패다. Code 로 분기하고 Message 를 그대로 보여 준다 (3.5).
@@ -40,6 +42,9 @@ var (
 	ErrHoldExpired       = &Error{"HOLD_EXPIRED", "예약 유지 시간이 지났어요"}
 	ErrNotInUse          = &Error{"NOT_IN_USE", "이용 중인 기기가 없어요"}
 	ErrBadReturn         = &Error{"BAD_REQUEST", "반납 위치가 올바르지 않아요"}
+	ErrNoConsent         = &Error{"NO_CONSENT", "기기를 예약하려면 위치정보 이용에 동의해야 해요"}
+	ErrLicenseRequired   = &Error{"LICENSE_REQUIRED", "이 기기는 면허 보유와 안전수칙 확인이 필요해요"}
+	ErrUnpaid            = &Error{"UNPAID", "내지 않은 추가 요금이 있어요. 먼저 결제해 주세요"}
 )
 
 // ErrNotConfirming 은 결제 확정 알림을 받았는데 대여가 "승인 확인 중"이 아닌 경우다.
@@ -99,6 +104,8 @@ type Module struct {
 	clock clock.Clock
 	rules rules.Current
 	pay   payment.Service
+	users user.Eligibility
+	audit audit.Recorder
 }
 
 var (
@@ -106,16 +113,58 @@ var (
 	_ payment.RentalGate = (*Module)(nil)
 )
 
+// Deps 는 대여 모듈이 부르는 다른 모듈이다.
+type Deps struct {
+	Rules    rules.Current
+	Payment  payment.Service
+	Eligible user.Eligibility
+	Audit    audit.Recorder
+}
+
 // New 는 대여 모듈을 만든다.
-func New(db store.DB, c clock.Clock, r rules.Current, pay payment.Service) *Module {
-	return &Module{db: db, clock: c, rules: r, pay: pay}
+func New(db store.DB, c clock.Clock, d Deps) *Module {
+	return &Module{db: db, clock: c, rules: d.Rules, pay: d.Payment, users: d.Eligible, audit: d.Audit}
 }
 
 var kindLabel = map[string]string{"kickboard": "킥보드", "ebike": "전기자전거"}
 
+// checkEligible 은 예약 자격을 검사한다 (F34). 1인 1대는 트랜잭션의 고유 제약이 판정한다.
+// TODO(2.4): 하루 예약 제한은 시간이 남으면 여기에 더한다.
+func (m *Module) checkEligible(ctx context.Context, userID, deviceID string) error {
+	var kind string
+	found, err := store.One(ctx, m.db, `SELECT kind FROM devices WHERE id = $1`, []any{deviceID}, &kind)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrDeviceUnavailable
+	}
+	c, err := m.users.Check(ctx, userID, user.DeviceKind(kind))
+	if err != nil {
+		return err
+	}
+	if !c.Location {
+		return ErrNoConsent
+	}
+	if !c.License {
+		return ErrLicenseRequired
+	}
+	unpaid, err := m.pay.HasUnpaid(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if unpaid {
+		return ErrUnpaid
+	}
+	return nil
+}
+
 // Reserve 는 기기를 선점하고 낼 돈을 기록한 뒤 결제 시도를 연다.
-// 예약 자격(미납·위치 동의·면허)은 트랜잭션 전에 검사한다. TODO(③): 자격 검사 연결.
+// 예약 자격(미납·위치 동의·면허)은 트랜잭션 전에 검사한다 (3.4).
 func (m *Module) Reserve(ctx context.Context, userID, deviceID string) (Reservation, error) {
+	if err := m.checkEligible(ctx, userID, deviceID); err != nil {
+		return Reservation{}, err
+	}
 	r := m.rules.Get()
 	snapshot, err := json.Marshal(r)
 	if err != nil {
@@ -267,16 +316,23 @@ func (m *Module) Return(ctx context.Context, userID string, lat, lng float64, so
 	now := m.clock.Now()
 	var res ReturnResult
 	err := m.db.InTx(ctx, func(tx store.Tx) error {
-		var deviceID string
+		var rentalID, deviceID string
 		var startedAt time.Time
 		found, err := store.One(ctx, tx, `UPDATE rentals SET status = 'returned', ended_at = $2
-			WHERE user_id = $1 AND status = 'in_use' RETURNING device_id, started_at`,
-			[]any{userID, now}, &deviceID, &startedAt)
+			WHERE user_id = $1 AND status = 'in_use' RETURNING id, device_id, started_at`,
+			[]any{userID, now}, &rentalID, &deviceID, &startedAt)
 		if err != nil {
 			return err
 		}
 		if !found {
 			return ErrNotInUse
+		}
+		// 학생의 위치가 서버로 들어오는 곳은 반납 하나다. 같은 트랜잭션에서 이용 사실을 기록한다 (F22, 원칙 7).
+		if err := m.audit.Record(ctx, tx, audit.Entry{
+			ActorID: userID, ActorRole: "student", Action: audit.ActionLocationReceived, Target: rentalID,
+			Detail: map[string]any{"source": source},
+		}); err != nil {
+			return err
 		}
 		res.Minutes = int(now.Sub(startedAt) / time.Minute)
 		// TODO(③): 반납 위치 기록(return_locations, 보관 기간 후 파기)과 추가 요금 청구 (AD-I004).

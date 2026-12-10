@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError } from './api'
+import { requestTossPayment } from './toss'
 import type { Device, MeRental, Rental, ReturnResult } from './api'
 
 const KIND_LABEL = { kickboard: '킥보드', ebike: '전기자전거' } as const
@@ -55,6 +56,10 @@ export default function App() {
   const [error, setError] = useState('')
   const [banner, setBanner] = useState('')
   const [returned, setReturned] = useState<ReturnResult | null>(null)
+  // 동의가 필요해 멈춘 예약: 어떤 기기인지, 어느 대화상자가 열려 있는지
+  const [pending, setPending] = useState<Device | null>(null)
+  const [dialog, setDialog] = useState<'consent' | 'license' | null>(null)
+  const [licenseChecked, setLicenseChecked] = useState(false)
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : '요청에 실패했어요')
 
@@ -107,12 +112,42 @@ export default function App() {
     setReturned(null)
     try {
       const r = await api.reserve(d.id)
+      setDialog(null)
+      setPending(null)
       if (r.checkout.kind === 'demo' && r.checkout.url) window.location.assign(r.checkout.url)
+      else if (r.checkout.kind === 'toss' && r.checkout.clientKey)
+        await requestTossPayment({ ...r, clientKey: r.checkout.clientKey })
       else setError('아직 지원하지 않는 결제 방식')
     } catch (e) {
+      if (e instanceof ApiError && (e.code === 'NO_CONSENT' || e.code === 'LICENSE_REQUIRED')) {
+        setPending(d)
+        setLicenseChecked(false)
+        setDialog(e.code === 'NO_CONSENT' ? 'consent' : 'license')
+        return
+      }
+      setDialog(null)
+      setPending(null)
       fail(e)
       void loadDevices()
     }
+  }
+
+  // 동의를 기록하고 같은 예약을 다시 시도한다.
+  const agree = async (c: { location: true } | { license: true }) => {
+    if (!pending) return
+    try {
+      await api.consent(c)
+    } catch (e) {
+      setDialog(null)
+      setPending(null)
+      return fail(e)
+    }
+    await reserve(pending)
+  }
+
+  const cancelDialog = () => {
+    setDialog(null)
+    setPending(null)
   }
 
   // 예약한 기기 번호를 그대로 보낸다. 학생이 번호를 다시 입력하지 않는다.
@@ -167,6 +202,50 @@ export default function App() {
           </li>
         ))}
       </ul>
+      {dialog === 'consent' && (
+        <div className="overlay">
+          <div className="dialog" role="dialog" data-testid="consent-dialog">
+            <h2>위치정보 이용 동의</h2>
+            <p>
+              이 서비스는 휴대폰의 위치를 사용해 주변 기기를 보여 주고, 반납 위치를 기록해요. 기록은 법정
+              기간 동안 보관한 뒤 파기해요.
+            </p>
+            <button data-testid="consent-agree" onClick={() => void agree({ location: true })}>
+              동의하고 계속
+            </button>
+            <button className="secondary" data-testid="consent-cancel" onClick={cancelDialog}>
+              나중에
+            </button>
+          </div>
+        </div>
+      )}
+      {dialog === 'license' && (
+        <div className="overlay">
+          <div className="dialog" role="dialog" data-testid="license-dialog">
+            <h2>킥보드 면허 확인</h2>
+            <label>
+              <input
+                type="checkbox"
+                data-testid="license-check"
+                checked={licenseChecked}
+                onChange={(e) => setLicenseChecked(e.target.checked)}
+              />{' '}
+              원동기장치자전거 면허 이상을 가지고 있고, 안전수칙(헬멧 착용, 1인 탑승, 보도 주행 금지)을
+              지키겠습니다
+            </label>
+            <button
+              data-testid="license-agree"
+              disabled={!licenseChecked}
+              onClick={() => void agree({ license: true })}
+            >
+              확인하고 예약
+            </button>
+            <button className="secondary" data-testid="license-cancel" onClick={cancelDialog}>
+              취소
+            </button>
+          </div>
+        </div>
+      )}
       {devices.length === 0 && <p className="muted">지금 이용할 수 있는 기기가 없어요</p>}
     </main>
   )

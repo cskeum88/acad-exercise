@@ -30,7 +30,11 @@ services:
     environment:
       APP_MODE: demo
       AUTH_ADAPTER: fake
-      PAYMENT_ADAPTER: fake
+      # 토스 테스트 모드: PAYMENT_ADAPTER=toss TOSS_CLIENT_KEY=test_ck_... TOSS_SECRET_KEY=test_sk_... make up
+      # (결제창형 키 test_ck/test_sk 를 쓴다. 주문번호 조회가 되는 종류의 키, A3)
+      PAYMENT_ADAPTER: ${PAYMENT_ADAPTER:-fake}
+      TOSS_CLIENT_KEY: ${TOSS_CLIENT_KEY:-}
+      TOSS_SECRET_KEY: ${TOSS_SECRET_KEY:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-demo1234}
       SESSION_SECRET: ${SESSION_SECRET:-}
       DATABASE_URL: postgres://campus:campus@db:5432/campus?sslmode=disable

@@ -13,13 +13,18 @@ import (
 	"campusmobility/internal/adapter/postgres"
 	"campusmobility/internal/adapter/rulefile"
 	"campusmobility/internal/adapter/sysclock"
+	"campusmobility/internal/adapter/toss"
+	"campusmobility/internal/audit"
 	"campusmobility/internal/entry/api"
+	"campusmobility/internal/entry/auditgate"
 	"campusmobility/internal/entry/authmw"
 	"campusmobility/internal/entry/demo"
 	"campusmobility/internal/entry/inbound"
 	"campusmobility/internal/entry/scheduler"
 	"campusmobility/internal/payment"
+	"campusmobility/internal/port/auth"
 	"campusmobility/internal/port/clock"
+	portpay "campusmobility/internal/port/payment"
 	"campusmobility/internal/port/rulesource"
 	"campusmobility/internal/query"
 	"campusmobility/internal/rental"
@@ -46,7 +51,8 @@ type Overrides struct {
 	DB         *postgres.DB
 	Clock      clock.Clock
 	RuleSource rulesource.Source
-	Insecure   bool // 세션 쿠키의 Secure 속성을 끈다 (http 테스트 서버용)
+	Insecure   bool   // 세션 쿠키의 Secure 속성을 끈다 (http 테스트 서버용)
+	TossAPI    string // 토스 API 주소 (테스트용 가짜 서버). 비면 실제 주소
 }
 
 // App 은 조립된 서버다.
@@ -56,6 +62,8 @@ type App struct {
 	Payment *payment.Module
 	Rental  *rental.Module
 	Query   *query.Module
+	Rules   *rules.Module
+	Users   *user.Module
 	FakePay *fakepay.Gateway // 가짜 결제를 쓸 때만 있다
 	Jobs    []scheduler.Job
 	ownDB   bool
@@ -87,23 +95,41 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 	if src == nil {
 		src = rulefile.Source{Dir: cfg.RulesDir}
 	}
-	rulesMod, err := rules.Load(ctx, src)
+	// 운영 규칙: 파일이 틀려도 DB 에 마지막 정상 규칙이 있으면 그것으로 시작한다 (원칙 11).
+	rulesMod, err := rules.Open(ctx, src, a.DB, clk)
 	if err != nil {
 		a.Close()
 		return nil, err
 	}
+	a.Rules = rulesMod
 
-	// 외부 연동 어댑터. Validate 가 실서비스 모드의 대역을 이미 막았다.
-	authProvider := fakeauth.New()
-	a.FakePay = fakepay.New()
-
-	a.Payment = payment.New(a.DB, a.FakePay, clk, payment.Config{
-		CheckoutKind: "demo", DemoCheckoutURL: "/demo/pay",
+	// 외부 연동 어댑터. Validate 가 실서비스 모드의 대역과 빠진 키를 이미 막았다.
+	var fakeAuth *fakeauth.Provider
+	var authProvider auth.Provider
+	switch cfg.AuthAdapter {
+	case "fake":
+		fakeAuth = fakeauth.New()
+		authProvider = fakeAuth
+	}
+	var gateway portpay.Gateway
+	payCfg := payment.Config{
 		ApproveTimeout: approveTimeout, WaitForResult: waitForResult, ReconcileAfter: reconcileAfter, ReviewAfter: reviewAfter,
-	})
-	a.Rental = rental.New(a.DB, clk, rulesMod, a.Payment)
+	}
+	switch cfg.PaymentAdapter {
+	case "fake":
+		a.FakePay = fakepay.New()
+		gateway = a.FakePay
+		payCfg.CheckoutKind, payCfg.DemoCheckoutURL = "demo", "/demo/pay"
+	case "toss":
+		gateway = toss.New(toss.Config{SecretKey: cfg.TossSecretKey, BaseURL: o.TossAPI})
+		payCfg.CheckoutKind, payCfg.TossClientKey = "toss", cfg.TossClientKey
+	}
+
+	auditMod := audit.New(clk)
+	a.Users = user.New(a.DB, clk, rulesMod)
+	a.Payment = payment.New(a.DB, gateway, clk, payCfg)
+	a.Rental = rental.New(a.DB, clk, rental.Deps{Rules: rulesMod, Payment: a.Payment, Eligible: a.Users, Audit: auditMod})
 	a.Payment.SetGate(a.Rental)
-	users := user.New(a.DB, clk)
 	a.Query = query.New(a.Rental, rulesMod, clk, cfg.PollSeconds)
 
 	if cfg.Mode != "prod" {
@@ -120,16 +146,24 @@ func New(ctx context.Context, cfg Config, o Overrides) (*App, error) {
 	sessions := authmw.NewManager(cfg.SessionSecret, clk, sessionLifetime, !o.Insecure)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("ok")) })
-	(&authmw.Login{Provider: authProvider, Users: users, Sessions: sessions}).Register(mux)
-	(&api.API{Rentals: a.Rental, Query: a.Query, Sessions: sessions}).Register(mux)
+	(&authmw.Login{Provider: authProvider, Users: a.Users, Sessions: sessions}).Register(mux)
+	(&api.API{Rentals: a.Rental, Users: a.Users, Query: a.Query, Sessions: sessions}).Register(mux)
 	(&inbound.Payments{Payment: a.Payment}).Register(mux)
-	(&demo.Demo{Auth: authProvider, Pay: a.FakePay, Password: cfg.DemoPassword}).Register(mux)
+	(&demo.Demo{Auth: fakeAuth, Pay: a.FakePay, Password: cfg.DemoPassword}).Register(mux)
+	// 관리자 API 는 ④-b 에서 붙는다. 그 전에도 /api/admin/ 요청은 모두 감사 경계를 지난다.
+	gate := &auditgate.Gate{Sessions: sessions, Audit: auditMod, DB: a.DB}
+	mux.Handle("/api/admin/", gate.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`{"code":"NOT_FOUND","message":"아직 없는 관리자 기능이에요"}`))
+	})))
 	mux.Handle("/", studentApp())
 	a.Handler = mux
 
 	a.Jobs = []scheduler.Job{
 		{Name: "결제 대사", Every: reconcileEvery, Run: func(ctx context.Context) error { _, err := a.Payment.Reconcile(ctx); return err }},
 		{Name: "조회 목록", Every: snapshotEvery, Run: a.Query.Refresh},
+		{Name: "운영 규칙", Every: rules.ReloadInterval, Run: rulesMod.Reload},
 	}
 	return a, nil
 }
@@ -144,7 +178,7 @@ func (a *App) Close() {
 	}
 }
 
-// studentApp 은 빌드된 학생 화면을 보여 준다. 없는 경로는 index.html 로 보낸다(화면 안에서 처리).
+// studentApp 은 빌드된 학생 화면을 보여 준다. 없는 경로는 index.html 로 보낸다(화면 안에서 처리, 예: QR 주소 /d/K0001).
 func studentApp() http.Handler {
 	dist, err := fs.Sub(web.Student, "student/dist/app")
 	if err != nil {
@@ -152,7 +186,8 @@ func studentApp() http.Handler {
 	}
 	files := http.FileServerFS(dist)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/api/") {
+		// API 와 시연용 화면 주소는 화면으로 넘기지 않는다. 꺼진 대역의 시연용 화면은 404 다.
+		if strings.HasPrefix(r.URL.Path, "/api/") || strings.HasPrefix(r.URL.Path, "/demo/") {
 			http.NotFound(w, r)
 			return
 		}

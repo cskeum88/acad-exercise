@@ -20,12 +20,17 @@ type Demo struct {
 	Password string // 시연 비밀번호 (R006)
 }
 
-// Register 는 /demo/login 과 /demo/pay 를 등록한다.
+// Register 는 켜진 대역에 맞춰 /demo/login 과 /demo/pay 를 등록한다.
+// 가짜 로그인이 꺼져 있으면(Auth 가 nil) 로그인 화면을, 가짜 결제가 꺼져 있으면(Pay 가 nil) 결제창을 열지 않는다.
 func (d *Demo) Register(mux *http.ServeMux) {
-	mux.HandleFunc("GET /demo/login", d.loginForm)
-	mux.HandleFunc("POST /demo/login", d.login)
-	mux.HandleFunc("GET /demo/pay", d.payForm)
-	mux.HandleFunc("POST /demo/pay", d.pay)
+	if d.Auth != nil {
+		mux.HandleFunc("GET /demo/login", d.loginForm)
+		mux.HandleFunc("POST /demo/login", d.login)
+	}
+	if d.Pay != nil {
+		mux.HandleFunc("GET /demo/pay", d.payForm)
+		mux.HandleFunc("POST /demo/pay", d.pay)
+	}
 }
 
 const style = `<meta name="viewport" content="width=device-width, initial-scale=1">
