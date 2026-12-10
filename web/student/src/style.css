@@ -30,3 +30,15 @@ svg.campus { display: block; width: min(100%, calc(52vh * 1.2675)); aspect-ratio
 .logout { margin-left: auto; padding: 6px 12px; font-size: 0.85rem; }
 .list.shuttles li { cursor: default; }
 .stale { color: var(--warn); font-weight: 600; }
+
+/* 이용 시작: QR 스캔 창. 카메라가 없으면 안내 문장만 남고 번호 입력을 쓴다. */
+.viewfinder { position: relative; border-radius: 12px; overflow: hidden; background: #101828; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; }
+.viewfinder video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.viewfinder.off video, .viewfinder.starting video { visibility: hidden; }
+.viewfinder.off { aspect-ratio: auto; background: var(--warn-bg); padding: 12px; }
+.viewfinder .muted { position: relative; color: #d0d5dd; margin: 0; text-align: center; }
+.viewfinder.off .muted { color: var(--warn); }
+.viewfinder .aim { position: absolute; width: 58%; aspect-ratio: 1; border: 3px solid rgba(255, 255, 255, 0.9); border-radius: 14px; box-shadow: 0 0 0 999px rgba(16, 24, 40, 0.35); }
+.code-form { display: flex; gap: 8px; }
+.code-form input { flex: 1; min-width: 0; font: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-transform: uppercase; }
+.qr-landing { border: 2px solid var(--primary); }

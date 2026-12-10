@@ -25,6 +25,9 @@ type Account struct {
 var DemoAccounts = []Account{
 	{Key: "student-a", SubjectID: "20260001", Name: "학생 A", Role: portauth.RoleStudent},
 	{Key: "student-b", SubjectID: "20260002", Name: "학생 B", Role: portauth.RoleStudent},
+	// C, D 는 시연 리허설과 QR 시험이 다른 시나리오와 섞이지 않게 따로 쓰는 계정이다.
+	{Key: "student-c", SubjectID: "20260003", Name: "학생 C", Role: portauth.RoleStudent},
+	{Key: "student-d", SubjectID: "20260004", Name: "학생 D", Role: portauth.RoleStudent},
 	{Key: "admin", SubjectID: "A0001", Name: "관리자", Role: portauth.RoleAdmin},
 }
 

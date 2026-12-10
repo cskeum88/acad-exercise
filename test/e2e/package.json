@@ -9,6 +9,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@types/node": "^22",
+    "qrcode-generator": "2.0.4",
     "typescript": "^5.9.0"
   }
 }

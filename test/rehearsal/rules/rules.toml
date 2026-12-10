@@ -1,0 +1,26 @@
+# 시연 리허설용 운영 규칙 (make rehearsal). 시간 값만 줄였고 나머지는 rules/rules.toml 과 같다.
+# 한 항목이라도 허용 범위를 벗어나면 파일 전체를 적용하지 않고 기존 값을 유지한다.
+# 서버는 30초마다 이 파일을 다시 읽는다. 통과한 규칙은 DB 에 저장되므로, 파일이 틀린 채 재시작해도
+# 마지막 정상 규칙으로 동작한다. 진행 중인 예약·이용은 예약 당시 규칙을 그대로 쓴다.
+
+[time]
+prepaid_minutes = 1           # 리허설: 1분
+extra_unit_minutes = 1        # 리허설: 1분
+extra_grace_minutes = 0       # 리허설: 유예 없음
+payment_timeout_minutes = 1   # 리허설: 1분
+hold_minutes = 1              # 리허설: 1분
+max_use_minutes = 2           # 리허설: 2분
+
+[license]
+required_kinds = ["kickboard"]  # 면허 확인이 필요한 기기 종류
+
+[fees.kickboard]
+prepaid_fee = 1500   # 선결제 요금, 100~5000원 (임시값: 운영 담당자 확인 전, A9)
+extra_fee = 500      # 추가 요금 단위당, 100~2000원 (임시값)
+
+[fees.ebike]
+prepaid_fee = 1000   # 임시값
+extra_fee = 300      # 임시값
+
+[privacy]
+location_retention_days = 180  # 반납 위치 보관 기간, 1~1825일 (잠정 6개월, A10과 함께 확인)

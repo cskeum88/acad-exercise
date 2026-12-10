@@ -42,3 +42,14 @@ dl { margin: 0; }
 .kv { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .kv dt { color: var(--muted); }
 .kv dd { margin: 0; font-weight: 600; text-align: right; }
+
+/* 기기 QR: 인쇄하면 QR 카드만 나온다 */
+.qr { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.qr figcaption { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.qr figcaption small { color: var(--muted); word-break: break-all; text-align: center; }
+@media print {
+  body * { visibility: hidden; }
+  .qr-card, .qr-card .qr, .qr-card .qr * { visibility: visible; }
+  .qr-card { position: absolute; inset: 0; border: 0; box-shadow: none; }
+  .qr-card button, .qr-card p { display: none; }
+}

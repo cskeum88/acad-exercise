@@ -1,0 +1,7 @@
+# 시연 리허설(make rehearsal)용 덧붙임. 경로는 deploy/ 기준이다(첫 번째 Compose 파일의 폴더).
+# 시간 값을 줄인 운영 규칙 폴더를 쓴다: 결제 제한·예약 유지 1분, 선결제 1분, 최대 이용 2분.
+# 그러면 3분·5분·2시간 초과(S6, S11)와 추가 요금(S5)을 몇 분 안에 실제 화면으로 볼 수 있다.
+services:
+  app:
+    volumes:
+      - ../test/rehearsal/rules:/rules:ro

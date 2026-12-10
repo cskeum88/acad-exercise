@@ -7,6 +7,7 @@ import { DEFAULT_POS, RADIUS_M, distanceM } from '../../shared/campus'
 import type { LatLng } from '../../shared/campus'
 import { DeviceDetail, KIND_LABEL, RentalPanel, ReportDialog, ReturnCard, won } from './Panel'
 import { requestTossPayment } from './toss'
+import { ScanDialog } from './Scan'
 
 const PAYMENT_BANNER: Record<string, string> = {
   done: '결제가 완료됐어요',
@@ -51,6 +52,26 @@ interface ReservedDevice extends LatLng {
 
 type Pos = LatLng & { source: 'gps' | 'map' }
 
+// 휴대폰 기본 카메라로 기기 QR(https://도메인/d/K0123)을 찍으면 이 화면이 /d/K0123 으로 열린다 (3.7).
+// 로그인 화면을 다녀와도 남도록 sessionStorage 에 적어 두고, 주소는 / 로 바꾼다. 10분이 지난 값은 버린다.
+const QR_KEY = 'qrCode'
+const QR_KEEP_MS = 10 * 60 * 1000
+function readQrCode(): string | null {
+  const m = window.location.pathname.match(/^\/d\/([A-Za-z0-9]{1,16})\/?$/)
+  if (m) {
+    sessionStorage.setItem(QR_KEY, JSON.stringify({ code: m[1].toUpperCase(), at: Date.now() }))
+    history.replaceState(null, '', '/' + window.location.search)
+  }
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(QR_KEY) ?? 'null') as { code: string; at: number } | null
+    if (saved && Date.now() - saved.at < QR_KEEP_MS) return saved.code
+  } catch {
+    /* 깨진 값은 버린다 */
+  }
+  sessionStorage.removeItem(QR_KEY)
+  return null
+}
+
 export default function App() {
   const [me, setMe] = useState<MeRental | null>(null)
   const [loggedOut, setLoggedOut] = useState(false)
@@ -63,13 +84,14 @@ export default function App() {
   const [returned, setReturned] = useState<ReturnResult | null>(null)
   // 동의가 필요해 멈춘 예약: 어떤 기기인지, 어느 대화상자가 열려 있는지
   const [pending, setPending] = useState<Device | null>(null)
-  const [dialog, setDialog] = useState<'consent' | 'license' | 'report' | null>(null)
+  const [dialog, setDialog] = useState<'consent' | 'license' | 'report' | 'scan' | null>(null)
   const [licenseChecked, setLicenseChecked] = useState(false)
   const [reportResult, setReportResult] = useState('')
   // 지도: 내 위치(시연용 가상 위치 또는 GPS), 선택한 기기, 가까운 기기까지의 점선
   const [pos, setPos] = useState<Pos>({ ...DEFAULT_POS, source: 'map' })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [showLine, setShowLine] = useState(false)
+  const [qrCode, setQrCode] = useState<string | null>(readQrCode)
 
   const fail = (e: unknown) => setError(e instanceof Error ? e.message : '요청에 실패했어요')
 
@@ -123,6 +145,27 @@ export default function App() {
   const paying = status === 'pending_payment' || status === 'confirming'
   usePolling(loadMe, paying ? 3 : pollSeconds, active)
   usePolling(loadDevices, pollSeconds, me !== null && !loggedOut)
+
+  const clearQr = useCallback(() => {
+    sessionStorage.removeItem(QR_KEY)
+    setQrCode(null)
+  }, [])
+
+  // QR 주소로 들어왔을 때: 확정된 예약이 있으면 시작 카드를 보여 주고(아래), 예약이 없으면 그 기기를 골라 둔다.
+  // 결제 중이거나 이용 중이면 QR 로 할 일이 없다.
+  useEffect(() => {
+    if (!qrCode || !me) return
+    const st = me.rental?.status
+    if (st === 'reserved') return
+    if (st) return clearQr()
+    if (!rules) return // 기기 목록을 아직 받지 못했다
+    const d = devices.find((x) => x.number === qrCode)
+    if (d) {
+      setSelectedId(d.id)
+      setShowLine(false)
+    } else setError(`${qrCode} 기기는 지금 예약할 수 없어요`)
+    clearQr()
+  }, [qrCode, me, rules, devices, clearQr])
 
   if (loggedOut) {
     return (
@@ -183,21 +226,41 @@ export default function App() {
     setPending(null)
   }
 
-  // 예약한 기기 번호를 그대로 보낸다. 학생이 번호를 다시 입력하지 않는다.
-  // TODO(⑤): QR 카메라가 들어오면 이 버튼이 스캔을 열어, 기기 앞에 있는지 확인한다 (S4, F09).
-  const start = async (deviceNumber: string) => {
-    setError('')
-    setBanner('')
+  // 이용 시작: 기기의 QR 이나 번호를 서버로 보내고, 서버가 예약한 기기인지 확인한다 (S4, F09).
+  // 틀린 기기면 오류 문장을 돌려주고 스캔 창은 계속 찍는다. 예약이 끝나 버렸으면 창을 닫고 상태를 다시 읽는다.
+  const tryStart = async (code: string): Promise<string | null> => {
     try {
-      await api.start(deviceNumber)
+      await api.start(code)
+      setDialog(null)
       await loadMe()
+      return null
     } catch (e) {
-      fail(e)
-      if (e instanceof ApiError && e.code === 'HOLD_EXPIRED') {
+      if (e instanceof ApiError && (e.code === 'HOLD_EXPIRED' || e.code === 'NO_RESERVATION')) {
+        setDialog(null)
+        fail(e)
         lastStatus.current = undefined
         await Promise.all([loadMe(), loadDevices()])
+        return null
       }
+      return e instanceof Error ? e.message : '요청에 실패했어요'
     }
+  }
+
+  const openScan = () => {
+    setError('')
+    setBanner('')
+    setDialog('scan')
+  }
+
+  // 휴대폰 기본 카메라로 QR 을 찍어 들어온 경우: 버튼 하나로 시작한다 (찍기 → 주소 열기 → 시작, 3단계).
+  const startFromLink = async () => {
+    if (!qrCode) return
+    const code = qrCode
+    clearQr()
+    setError('')
+    setBanner('')
+    const msg = await tryStart(code)
+    if (msg) setError(msg)
   }
 
   // 반납 위치는 "내 위치"(지도에서 옮긴 값이면 source map). 서버로 가는 위치는 이것뿐이다.
@@ -347,11 +410,24 @@ export default function App() {
             </div>
           )}
           {error && <p className="error" data-testid="error-message">{error}</p>}
+          {qrCode && status === 'reserved' && (
+            <section className="card qr-landing" data-testid="qr-landing">
+              <p>
+                기기 <strong>{qrCode}</strong>의 QR 로 들어왔어요
+              </p>
+              <button className="primary big" data-testid="qr-start" onClick={() => void startFromLink()}>
+                이 기기로 이용 시작
+              </button>
+              <button className="secondary" data-testid="qr-dismiss" onClick={clearQr}>
+                닫기
+              </button>
+            </section>
+          )}
           {returned && <ReturnCard result={returned} onPay={() => void payExtra()} onClose={() => setReturned(null)} />}
           {me?.rental && (
             <RentalPanel
               rental={me.rental}
-              onStart={() => void start(me.rental!.deviceNumber)}
+              onStart={openScan}
               onReturn={giveBack}
               onReport={() => setDialog('report')}
             />
@@ -475,6 +551,9 @@ export default function App() {
             </button>
           </div>
         </div>
+      )}
+      {dialog === 'scan' && me?.rental?.status === 'reserved' && (
+        <ScanDialog deviceNumber={me.rental.deviceNumber} onCode={tryStart} onCancel={() => setDialog(null)} />
       )}
       {dialog === 'report' && <ReportDialog onSubmit={(k, m) => void sendReport(k, m)} onCancel={() => setDialog(null)} />}
     </div>

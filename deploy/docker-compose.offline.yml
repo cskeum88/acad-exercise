@@ -1,0 +1,16 @@
+# 외부 없이 실행 (AD-T001). 앱·DB·셔틀 시뮬레이터를 바깥 인터넷으로 나가는 길이 없는 내부 망(internal)에만 둔다.
+# Caddy 만 내부 망과 기본 망에 함께 붙어 브라우저 요청을 받는다. 앱이 바깥(SSO, 토스 등)을 부르면 실패한다.
+# make e2e 와 make rehearsal 이 docker-compose.yml 위에 겹쳐 쓴다. DB 포트는 이 구성에서 바깥에 열리지 않는다.
+networks:
+  inside:
+    internal: true
+
+services:
+  db:
+    networks: [inside]
+  app:
+    networks: [inside]
+  shuttle-sim:
+    networks: [inside]
+  caddy:
+    networks: [inside, default]

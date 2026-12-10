@@ -1,0 +1,30 @@
+# 전산실 서버(안 되면 AWS) 설치용 덧붙임. deploy/docker-compose.yml 위에 겹쳐 쓴다. 값은 deploy/server/.env 에서 읽는다.
+# 사용법은 deploy/server/README.md. 빠진 값이 있으면 docker compose 가 시작하지 않고 무엇이 빠졌는지 알려 준다.
+#
+# 지금은 시연 모드(APP_MODE=demo: 가짜 로그인, 가짜 결제 또는 토스 테스트 결제)로 올린다. 학교 SSO 어댑터가 생기면
+# APP_MODE=prod, AUTH_ADAPTER=sso 로 바꾼다. 그때 대역이 하나라도 켜져 있으면 서버가 시작하지 않는다(원칙 16).
+services:
+  db:
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 를 정하세요 (openssl rand -hex 16)}
+    ports: !reset [] # DB 는 바깥에 열지 않는다
+
+  app:
+    environment:
+      APP_MODE: demo
+      PUBLIC_BASE_URL: https://${SITE_ADDRESS:?SITE_ADDRESS 에 학교에서 받은 도메인을 적으세요}
+      DATABASE_URL: postgres://campus:${DB_PASSWORD}@db:5432/campus?sslmode=disable
+      DEMO_PASSWORD: ${DEMO_PASSWORD:?DEMO_PASSWORD 에 시연 로그인 비밀번호를 정하세요 (R006)}
+      SESSION_SECRET: ${SESSION_SECRET:?SESSION_SECRET 을 정하세요 (openssl rand -hex 32)}
+      DEMO_SHUTTLE_KEY: ${DEMO_SHUTTLE_KEY:?DEMO_SHUTTLE_KEY 를 정하세요 (openssl rand -hex 32)}
+
+  shuttle-sim:
+    environment:
+      SHUTTLE_KEY: ${DEMO_SHUTTLE_KEY}
+
+  caddy:
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+      ADMIN_ALLOWED_CIDRS: ${ADMIN_ALLOWED_CIDRS:?ADMIN_ALLOWED_CIDRS 에 교내 IP 대역을 적으세요 (A6)}
+    ports:
+      - "${HTTP_PORT:-80}:80" # 인증서 발급(HTTP-01)과 http → https 이동

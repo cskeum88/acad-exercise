@@ -14,6 +14,9 @@ docker run -d --name "$NAME" --network "$NET" -p "127.0.0.1:$PORT:443" \
   -e ADMIN_ALLOWED_CIDRS="203.0.113.0/24" \
   -v "$(pwd)/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine >/dev/null
 trap 'docker rm -f "$NAME" >/dev/null 2>&1 || true' EXIT
+# 앱이 내부 망에만 있으면(docker-compose.offline.yml) 확인용 Caddy 도 그 망에 붙인다.
+APP_NET=${E2E_APP_NETWORK:-campusmobility-e2e_inside}
+if docker network inspect "$APP_NET" >/dev/null 2>&1; then docker network connect "$APP_NET" "$NAME"; fi
 
 code() { curl -sk -o /dev/null -w '%{http_code}' "$1" || true; }
 tries=0

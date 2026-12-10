@@ -3,3 +3,7 @@
 /cover.out
 node_modules/
 *.tsbuildinfo
+/test/load/result.json
+/test/e2e/test-results/
+/deploy/server/.env
+/deploy/server/backups/

@@ -8,6 +8,7 @@ import type { LatLng } from '../../shared/campus'
 import { KIND_LABEL, OPS_LABEL, REPORT_LABEL, RENTAL_LABEL, kst } from './format'
 import { useLoad } from './hooks'
 import { PickedPin } from './ui'
+import { DeviceQr, qrUrlOf } from './Qr'
 
 const OPS_COLOR: Record<OpsStatus, string> = {
   active: '#16a34a',
@@ -18,7 +19,7 @@ const OPS_COLOR: Record<OpsStatus, string> = {
 }
 const SETTABLE: SettableStatus[] = ['active', 'needs_check', 'repair', 'charging']
 
-type Mode = { kind: 'none' } | { kind: 'locate'; device: AdminDevice } | { kind: 'register' }
+type Mode = { kind: 'none' } | { kind: 'locate'; device: AdminDevice } | { kind: 'register' } | { kind: 'qr'; number: string; url: string }
 
 export default function Devices() {
   const { data, error, reload } = useLoad(api.devices, 15)
@@ -64,7 +65,8 @@ export default function Devices() {
       const r = await api.register(regKind, picked.lat, picked.lng)
       setRegistered({ number: r.number, qrUrl: r.qrUrl })
       setPicked(null)
-      setMode({ kind: 'none' })
+      // 등록하면 바로 붙일 QR 을 보여 준다 (F14: 번호와 QR 발급).
+      setMode({ kind: 'qr', number: r.number, url: new URL(r.qrUrl, window.location.origin).toString() })
     } catch (e) {
       fail(e)
     }
@@ -119,7 +121,7 @@ export default function Devices() {
         </div>
 
         <div className="side">
-          {mode.kind === 'none' && (
+          {(mode.kind === 'none' || mode.kind === 'qr') && (
             <button className="primary" data-testid="register-open" onClick={() => { setRegistered(null); setMode({ kind: 'register' }) }}>
               기기 등록
             </button>
@@ -140,6 +142,19 @@ export default function Devices() {
               </button>
               <button className="secondary" onClick={closeMode}>
                 취소
+              </button>
+            </div>
+          )}
+          {mode.kind === 'qr' && (
+            <div className="card qr-card" data-testid="qr-card">
+              <h2>{mode.number} QR</h2>
+              <DeviceQr number={mode.number} url={mode.url} />
+              <p className="muted">인쇄해서 기기에 붙이세요. 카메라를 쓸 수 없는 학생은 번호를 입력해요</p>
+              <button className="secondary" onClick={() => window.print()}>
+                인쇄
+              </button>
+              <button className="secondary" data-testid="qr-close" onClick={closeMode}>
+                닫기
               </button>
             </div>
           )}
@@ -217,6 +232,17 @@ export default function Devices() {
                     }}
                   >
                     위치 지정
+                  </button>{' '}
+                  <button
+                    className="secondary small"
+                    data-testid={`qr-open-${d.number}`}
+                    onClick={() => {
+                      setRegistered(null)
+                      setPicked(null)
+                      setMode({ kind: 'qr', number: d.number, url: qrUrlOf(d.number) })
+                    }}
+                  >
+                    QR
                   </button>
                 </td>
               </tr>

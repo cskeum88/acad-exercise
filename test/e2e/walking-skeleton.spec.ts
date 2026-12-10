@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test'
+import { startByNumber } from './helpers'
 
 const password = process.env.DEMO_PASSWORD ?? 'demo1234'
 
@@ -82,11 +83,11 @@ test('walking skeleton: reserve, pay, start, return', async ({ browser }) => {
   console.log(`B list update after A reserve click: ${hiddenMs} ms`)
   test.info().annotations.push({ type: 'list-update-ms (hide)', description: String(hiddenMs) })
 
-  // 예약한 기기가 기본으로 보이고, 번호를 다시 입력하지 않고 버튼 하나로 시작한다.
+  // 예약한 기기 번호가 보이고, "이용 시작"을 누르면 QR 스캔 창이 열린다. 시험용 브라우저에는 카메라가 없어
+  // 기기에 적힌 번호를 입력한다 (QR 카메라는 qr-start.spec.ts).
   await expect(pa.getByTestId('rental-device')).toContainText('K0001')
   await expect(pa.getByTestId('start-button')).toContainText('K0001')
-  await pa.getByTestId('start-button').click()
-  await expect(pa.getByTestId('rental-status')).toHaveAttribute('data-status', 'in_use')
+  await startByNumber(pa, 'K0001')
 
   await pa.getByTestId('return-button').click()
   await expect(pa.getByTestId('return-result')).toBeVisible()
@@ -153,8 +154,7 @@ test('return then rent another device, one rental at a time', async ({ browser }
     await expect(reserveButtons).toHaveCount(0)
     await expect(page.getByTestId('device-list').getByTestId(`device-${number}`)).toHaveCount(0)
 
-    await page.getByTestId('start-button').click()
-    await expect(page.getByTestId('rental-status')).toHaveAttribute('data-status', 'in_use')
+    await startByNumber(page, number)
     await expect(page.getByTestId('payment-result')).toHaveCount(0)
     await expect(reserveButtons).toHaveCount(0)
 

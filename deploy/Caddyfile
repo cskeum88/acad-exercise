@@ -1,13 +1,11 @@
-# HTTPS 종료와 앱 연결. 개발자 PC 에서는 Caddy 가 만든 로컬 인증서를 쓴다.
-# TODO(⑤): 전산실 서버에서는 실제 도메인과 인증서로 바꾼다.
+# HTTPS 종료와 앱 연결. 사이트 주소는 SITE_ADDRESS(기본 localhost)다.
+# - 개발자 PC: localhost 에는 Caddy 가 스스로 만든 로컬 인증서를 쓴다.
+# - 전산실 서버(deploy/server): 학교에서 받은 도메인을 넣으면 Let's Encrypt 인증서를 자동으로 받고 갱신한다.
+#   이때 80, 443 포트가 바깥에 열려 있고 도메인의 DNS 가 이 서버를 가리켜야 한다 (A1).
 #
 # 관리자 화면(/admin)과 관리자 API(/api/admin/)는 교내 IP 대역에서만 연다 (R005, implementation-plan.md 3.9).
 # 대역은 ADMIN_ALLOWED_CIDRS(공백으로 구분)로 받는다. 그 밖에서 온 요청은 앱에 닿기 전에 403 이다.
-{
-	local_certs
-}
-
-localhost {
+{$SITE_ADDRESS:localhost} {
 	encode gzip
 
 	@adminOutside {
