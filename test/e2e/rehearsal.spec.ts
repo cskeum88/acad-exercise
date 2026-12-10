@@ -1,5 +1,5 @@
 import { test, expect, devices, type BrowserContext, type Page } from '@playwright/test'
-import { giveBack, loginAdmin, loginStudent, reserve, reserveAndPay, startByNumber } from './helpers'
+import { giveBack, loginAdmin, loginStudent, reserve, reserveAndPay, startByMockQr } from './helpers'
 
 /**
  * 시연 리허설 (make rehearsal). 휴대폰 화면(Pixel 7)으로 S1~S12 를, 관리자 PC 화면으로 S8·S9·S11·S13 을 한 번에 돈다.
@@ -82,7 +82,7 @@ test('rehearsal: S1–S13 on phones, offline, with real timers', async ({ browse
       await p.waitForURL((u) => u.pathname === '/')
       await expect(p.getByTestId('unpaid-banner')).toHaveCount(0, { timeout: 15_000 })
       await reserveAndPay(p, 'K0002')
-      await startByNumber(p, 'K0002')
+      await startByMockQr(p, 'K0002')
       await giveBack(p)
     })
   }
@@ -90,7 +90,7 @@ test('rehearsal: S1–S13 on phones, offline, with real timers', async ({ browse
   const laneB = async (p: Page) => {
     await step('B · S5 선결제 시간을 넘겨 반납하면 추가 요금, 바로 결제', async () => {
       await reserveAndPay(p, 'K0005')
-      await startByNumber(p, 'K0005')
+      await startByMockQr(p, 'K0005')
       await expect(p.getByTestId('expected-extra')).toHaveText(/[1-9][\d,]*원/, { timeout: AFTER_DEADLINE })
       await giveBack(p)
       await expect(p.getByTestId('return-result')).toContainText('추가 요금')

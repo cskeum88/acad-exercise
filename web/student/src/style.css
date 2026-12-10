@@ -42,3 +42,6 @@ svg.campus { display: block; width: min(100%, calc(52vh * 1.2675)); aspect-ratio
 .code-form { display: flex; gap: 8px; }
 .code-form input { flex: 1; min-width: 0; font: inherit; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-transform: uppercase; }
 .qr-landing { border: 2px solid var(--primary); }
+/* 시연용 QR 모의 인증: 실제 스캔과 구분되게 점선 상자에 둔다 */
+.mock-qr { display: flex; flex-direction: column; gap: 6px; border: 1px dashed var(--primary); border-radius: 12px; padding: 10px 12px; }
+.mock-qr p { margin: 0; font-size: 0.85rem; }

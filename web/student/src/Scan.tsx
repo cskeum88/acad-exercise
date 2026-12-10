@@ -15,6 +15,11 @@ const SCAN_EVERY_MS = 200
  * 카메라로 기기의 QR(https://도메인/d/K0123)을 읽거나, 카메라를 쓸 수 없으면 기기에 적힌 번호를 입력한다.
  * 읽은 값을 그대로 onCode 로 넘기고, 예약한 기기인지는 서버가 확인한다.
  * onCode 가 오류 문장을 돌려주면 창에 보여 주고 계속 찍는다. null 이면 끝난 것이다(부모가 창을 닫는다).
+ *
+ * 시연에는 기기 실물과 QR 스티커가 없다. 그래서 "QR 모의 인증"을 둔다(implementation-plan.md 3.7, 2026-12-10 결정).
+ * 예약한 기기의 QR 에 담길 주소(관리자 화면이 인쇄하는 것과 같은 https://도메인/d/K0123)를 카메라로 읽은 값과
+ * 같은 길로 보내므로, 예약한 기기인지는 서버가 똑같이 확인한다. 화면에 보이는 번호를 입력하는 것과 확인 수준이 같다.
+ * 가상 지도처럼 시연 단계 기능이다: 실서비스(APP_MODE=prod)로 바꿀 때 시연 모드에서만 보이게 한다.
  */
 export function ScanDialog(p: { deviceNumber: string; onCode: (code: string) => Promise<string | null>; onCancel: () => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -93,6 +98,8 @@ export function ScanDialog(p: { deviceNumber: string; onCode: (code: string) => 
     }
   }, [])
 
+  const mockQr = `${window.location.origin}/d/${p.deviceNumber}`
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault()
     void submit(typed.trim())
@@ -113,6 +120,12 @@ export function ScanDialog(p: { deviceNumber: string; onCode: (code: string) => 
           )}
         </div>
         {camera === 'on' && <p className="muted">기기에 붙은 QR 코드를 네모 안에 맞춰 주세요</p>}
+        <div className="mock-qr" data-testid="mock-qr">
+          <p className="muted">시연용: 기기 실물이 없으면 QR을 찍은 것으로 처리해요</p>
+          <button className="primary" data-testid="mock-qr-submit" disabled={busy} onClick={() => void submit(mockQr)}>
+            {p.deviceNumber} QR 모의 인증
+          </button>
+        </div>
         {error && (
           <p className="error" data-testid="scan-error">
             {error}

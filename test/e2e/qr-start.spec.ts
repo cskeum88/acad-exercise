@@ -76,6 +76,24 @@ test('no camera: the scan window falls back to typing the device number', async 
   await c.context.close()
 })
 
+// 시연에는 기기 실물이 없다. "QR 모의 인증"은 예약한 기기의 QR 주소를 카메라로 읽은 값과 같은 길로 보내고,
+// 예약한 기기인지는 서버가 똑같이 확인한다.
+test('mock QR: without a real sticker, the reserved device QR address goes through the same server check', async ({ browser }) => {
+  const c = await loginStudent(browser, 'student-c')
+  const page = c.page
+  await reserveAndPay(page, 'K0005')
+  await page.getByTestId('start-button').click()
+  await expect(page.getByTestId('mock-qr-submit')).toHaveText('K0005 QR 모의 인증')
+  const sent = page.waitForRequest((r) => r.url().endsWith('/api/rentals/start'))
+  await page.getByTestId('mock-qr-submit').click()
+  expect((await sent).postDataJSON()).toEqual({ code: `${new URL(page.url()).origin}/d/K0005` })
+  await expect(page.getByTestId('rental-status')).toHaveAttribute('data-status', 'in_use')
+  await expect(page.getByTestId('scan-dialog')).toHaveCount(0)
+
+  await giveBack(page, K0005)
+  await c.context.close()
+})
+
 // 휴대폰 기본 카메라로 기기의 QR 을 찍으면 https://도메인/d/K0003 이 열린다.
 test('phone camera link: /d/K0003 picks the device, and starts the ride once reserved', async ({ browser }) => {
   // 로그인 전에 QR 주소로 들어와도, 로그인을 마치면 그 기기가 골라져 있다.

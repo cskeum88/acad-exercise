@@ -81,6 +81,15 @@ export async function startByNumber(page: Page, number: string) {
   await expect(page.getByTestId('scan-dialog')).toHaveCount(0)
 }
 
+// 시연용 QR 모의 인증으로 이용 시작: 예약한 기기의 QR 주소가 카메라로 읽었을 때와 같은 길로 서버에 간다.
+export async function startByMockQr(page: Page, number: string) {
+  await page.getByTestId('start-button').click()
+  await expect(page.getByTestId('mock-qr-submit')).toHaveText(`${number} QR 모의 인증`)
+  await page.getByTestId('mock-qr-submit').click()
+  await expect(page.getByTestId('rental-status')).toHaveAttribute('data-status', 'in_use')
+  await expect(page.getByTestId('scan-dialog')).toHaveCount(0)
+}
+
 // 반납한다. at 을 주면 먼저 그 자리로 내 위치를 옮긴다(다른 시험이 기대하는 기기 배치를 흐트러뜨리지 않으려고).
 export async function giveBack(page: Page, at?: { lat: number; lng: number }) {
   if (at) await moveMe(page, at.lat, at.lng)
