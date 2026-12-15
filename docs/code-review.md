@@ -1,6 +1,6 @@
 # 코드 리뷰 및 아키텍처 준수 검토
 
-검토 기준 커밋은 `04feba8`이며, [아키텍처](architecture.md), [구현 계획](implementation-plan.md), [아키텍처 드라이버](architecture-drivers.md), [검증 보고서](validation-report.md), [아키텍처 스토리](arch-story.md)를 기준으로 구현을 검토했다.
+검토 기준 커밋은 `e801b99`이며, [아키텍처](architecture.md), [구현 계획](implementation-plan.md), [아키텍처 드라이버](architecture-drivers.md), [검증 보고서](validation-report.md), [아키텍처 스토리](arch-story.md)를 기준으로 구현을 검토했다.
 
 **모듈 의존 규칙은 준수한다.** 결제와 예약의 동작에서는 문서에 정한 일관성 기준을 충족하지 못하는 결함 4건을 실제 PostgreSQL 테스트로 재현했다.
 
