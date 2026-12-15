@@ -301,7 +301,7 @@ body.print #notes{display:none}
   </div>
   <div class="foot"><span class="term"><b>용어</b>  Hexagonal — 외부 연동을 포트(인터페이스) 뒤에 두는 구조 · 대역 — 시연 · 테스트용 가짜 구현 · 대사 — 내부 장부와 토스 기록 대조 · 멱등키 — 중복 처리 방지 키</span><span class="pg"></span></div>
   <style>.big5 td{font-size:23px}.big5 td.b{font-size:25px;font-weight:820}</style>
-  <aside class="notes">[약 60초] 스타일은 하나를 고르지 않고 설계 관심사마다 후보를 비교해 조합했습니다. 큰 결정은 다섯입니다. 프로그램은 하나로 만들고 안에서 모듈로 나눕니다. 외부 연동만 포트 뒤에 두어 가짜로 바꿔 끼울 수 있게 했습니다. 이중 예약은 DB 고유 제약이 판정하고, 결제는 장부에 먼저 적은 뒤 1분마다 토스와 맞춥니다. 조회는 메모리 목록에서만 응답합니다. 오른쪽 열이 버린 후보와 그 이유입니다.</aside>
+  <aside class="notes">[약 50초] 스타일은 하나를 고르지 않고 설계 관심사마다 후보를 비교해 조합했습니다. 큰 결정은 다섯입니다. 프로그램은 하나로 만들고 안에서 모듈로 나눕니다. 외부 연동만 포트 뒤에 두어 가짜로 바꿔 끼울 수 있게 했습니다. 이중 예약은 DB 고유 제약이 판정하고, 결제는 장부에 먼저 적은 뒤 1분마다 토스와 맞춥니다. 조회는 메모리 목록에서만 응답합니다. 오른쪽 열이 버린 후보와 그 이유입니다.</aside>
 </section>
 
 
@@ -501,13 +501,110 @@ body.print #notes{display:none}
     ol.top5 li::marker{font-family:var(--mono);font-weight:700;color:var(--sec)}
     ol.top5 .muted{font-size:22px}
   </style>
-  <aside class="notes">[약 60초] 품질 속성 스무 개를 비즈니스 중요성과 구현 난이도로 평가해, 중요성이 높은 다섯 개를 시나리오로 분석했습니다. 오른쪽은 각 결정이 무엇을 얻고 무엇을 잃었는지입니다. 공통점은 정확함을 지키는 대신 조금 늦어지는 것을 받아들였다는 것이고, 늦어져도 모두 목표 안에 있습니다. 다섯 결정이 서로 부딪히는 곳은 없었습니다.</aside>
+  <aside class="notes">[약 50초] 품질 속성 스무 개를 비즈니스 중요성과 구현 난이도로 평가해, 중요성이 높은 다섯 개를 시나리오로 분석했습니다. 오른쪽은 각 결정이 무엇을 얻고 무엇을 잃었는지입니다. 공통점은 정확함을 지키는 대신 조금 늦어지는 것을 받아들였다는 것이고, 늦어져도 모두 목표 안에 있습니다. 다섯 결정이 서로 부딪히는 곳은 없었습니다.</aside>
 </section>
 
 <section class="slide" data-sec="4">
   <div class="label"><span class="no">04</span>아키텍처 검증</div>
   <h1>Refined Architecture</h1>
-  <p class="sub">검증에서 채택한 전술로 바뀐 곳과 주요 ADR — 앞의 세 뷰가 반영본</p>
+  <p class="sub">검증에서 고른 전술을 반영한 런타임 구조 — 색칠한 곳이 Stage 3 대비 바뀐 곳</p>
+  <div class="body">
+    <div class="row grow" style="gap:30px">
+      <div class="col rfcol" style="width:1180px;gap:0">
+        <div class="row" style="gap:20px">
+          <div class="col grow" style="gap:0"><div class="node chg"><span class="nt">브라우저<span class="bd">8</span></span><small>학생 · 관리자 · 피크 2천 — 보일 때만 5초 폴링</small></div><div class="down rfd"></div></div>
+          <div class="col" style="width:270px;gap:0"><div class="node ext">셔틀 GPS 단말<small>위치 푸시</small></div><div class="down rfd"></div></div>
+          <div class="col" style="width:330px;gap:0"><div class="node ext chg"><span class="nt">토스페이먼츠<span class="bd">4</span></span><small>웹훅 — 확인 신호로만</small></div><div class="down rfd"></div></div>
+        </div>
+        <div class="rfl chg"><b>Caddy <span class="bd">7</span></b><span>HTTPS 종단 · 관리자 경로는 교내 IP만</span></div>
+        <div class="down rfd"></div>
+        <div class="rfl"><b>진입점</b><span>HTTP API · 인증 · 감사 경계 · 스케줄러 · <em class="addx">시연용 로그인 · 결제창 <span class="bd g">1</span></em></span></div>
+        <div class="down rfd"></div>
+        <div class="rfdom">
+          <div class="rfh">도메인 모듈 — 프로세스 1개 안</div>
+          <div class="flow" style="align-items:stretch">
+            <div class="node" style="width:220px">관리<small>기기 · 강제 종료 · 대시보드</small></div>
+            <div class="conn"><span>변경 요청</span></div>
+            <div class="node chg" style="width:340px"><span class="nt">핵심 거래<span class="bd">3</span><span class="bd">4</span></span><small>대여 — 고유 제약 · 결제 — 5초 안내 · 60초 대기 · 멱등키</small></div>
+            <div class="cstack">
+              <div class="conn rev"><span>읽기 · 2초마다</span></div>
+              <div class="conn gone"><span class="below">변경 알림 ✕ 제거</span></div>
+            </div>
+            <div class="node chg" style="width:300px"><span class="nt">위치 정보<span class="bd">2</span><span class="bd">6</span></span><small>조회 스냅샷 2초 재생성 · 셔틀 최신 위치 DB 저장</small></div>
+          </div>
+          <div class="rfcom chg">공통 — 감사 기록 · 운영 규칙 <span class="muted">(허용 범위 검사 · 현재 규칙 표시)</span> <span class="bd">5</span></div>
+        </div>
+        <div class="down rfd"><span>포트로만 의존</span></div>
+        <div class="rfl bnd"><b>외부 연동 경계</b><span>포트 5개 · 어댑터 실제 + 대역</span></div>
+        <div class="row" style="gap:20px">
+          <div class="col grow" style="gap:0"><div class="down rfd"></div><div class="node db chg"><span class="nt">PostgreSQL 18<span class="bd">3</span></span><small>고유 제약 · 결제 장부 · 셔틀 위치</small></div></div>
+          <div class="col grow" style="gap:0"><div class="down rfd"></div><div class="node ext chg"><span class="nt">토스페이먼츠 · 학교 SSO<span class="bd">4</span></span><small>HTTPS · 멱등키 · 최대 60초</small></div></div>
+          <div class="col" style="width:300px;gap:0"><div class="down rfd"></div><div class="node ext">운영 규칙 파일<small>30초마다 다시 읽기</small></div></div>
+        </div>
+      </div>
+      <div class="panel grow" style="padding:18px 24px">
+        <div class="hd" style="font-size:24px">바뀐 곳</div>
+        <div class="keys"><span><i class="ky add"></i>추가</span><span><i class="ky chg"></i>변경</span><span><i class="ky gone"></i>제거</span></div>
+        <ol class="rfx">
+          <li><span class="bd g">1</span><div>시연용 로그인 · 결제창 추가, 실서비스 모드면 시작 거부 <em>T001</em></div></li>
+          <li><span class="bd">2</span><div>조회는 2초마다 직접 읽어 재생성 → 알림 경로 제거 <em>P001</em></div></li>
+          <li><span class="bd">3</span><div>이중 예약은 DB 고유 제약으로 거부 <em>I001</em></div></li>
+          <li><span class="bd">4</span><div>결제 5초 안내 · 60초 대기 · 멱등키, 웹훅은 신호만 <em>I002</em></div></li>
+          <li><span class="bd">5</span><div>규칙 허용 범위 검사 · 관리자 화면에 현재 규칙 <em>M003</em></div></li>
+          <li><span class="bd">6</span><div>셔틀 최신 위치를 DB에 저장 — 재시작해도 유지 <em>P001</em></div></li>
+          <li><span class="bd">7</span><div>Caddy 확정, 관리자 경로는 교내망만 <em>R005</em></div></li>
+          <li><span class="bd">8</span><div>화면이 보일 때만 5초 폴링 <em>P001</em></div></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  Refined Architecture — 검증에서 고른 전술을 반영해 다듬은 구조 · 점선 = 외부 · 근거 validation-report.md 3-b절 (강조 없는 최신 그림은 architecture.md)</span><span class="pg"></span></div>
+  <style>
+    .down.rfd{height:36px}
+    .down.rfd::after{bottom:15px}.down.rfd::before{border-top-width:16px}
+    .down.rfd span{top:6px}
+    .rfcol .node{min-height:56px;padding:6px 16px}
+    .down.rfd span{font-size:18px}
+    .slide .node.chg{background:#FFF3BF;border-color:#B76A16}
+    .rfl{background:#fff;border:3px solid var(--ink2);border-radius:12px;padding:9px 22px;display:flex;gap:18px;align-items:baseline}
+    .rfl b{font-size:24px;font-weight:800;white-space:nowrap}.rfl>span{font-size:20px;color:var(--ink2)}
+    .rfl.chg{background:#FFF3BF;border-color:#B76A16}
+    .rfl.bnd{border-color:var(--sec);background:#F1F8F9}
+    .addx{font-style:normal;background:var(--green-t);border:2px solid var(--green);border-radius:8px;padding:1px 10px;color:var(--ink);font-weight:750}
+    .rfdom{background:#E9EEF2;border-radius:12px;padding:12px 20px 16px}
+    .rfh{font-size:19px;font-weight:800;color:var(--ink2);margin-bottom:6px}
+    .rfdom .node{font-size:21px;min-height:60px}.rfdom .node small{font-size:17px}
+    .rfdom .conn{min-width:0}
+    .cstack{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px}
+    .cstack .conn{flex:none;height:30px}
+    .conn.gone::after{background:repeating-linear-gradient(90deg,var(--plum) 0 14px,transparent 14px 24px)}
+    .conn.gone::before{border-left-color:var(--plum)}
+    .conn.gone span{color:var(--plum);font-weight:800}
+    .rfcom{margin-top:22px;border:3px dashed var(--ink2);border-radius:10px;background:#fff;padding:7px 18px;font-size:20px;font-weight:700}
+    .rfcom.chg{background:#FFF3BF;border-color:#B76A16}
+    .bd{display:inline-flex;width:28px;height:28px;border-radius:50%;background:#B76A16;color:#fff;font-size:17px;font-weight:800;align-items:center;justify-content:center;margin-left:6px;vertical-align:2px;font-style:normal;line-height:1}
+    .bd.g{background:var(--green)}
+    .node .bd{width:26px;height:26px;font-size:16px}
+    .nt{display:flex;align-items:center;gap:0;white-space:nowrap}
+    .keys{display:flex;gap:18px;font-size:19px;font-weight:700;color:var(--ink2);margin:8px 0 4px}
+    .keys span{display:flex;align-items:center;gap:6px}
+    .ky{display:inline-block;width:30px;height:18px;border-radius:4px;border:3px solid}
+    .ky.add{background:var(--green-t);border-color:var(--green)}.ky.chg{background:#FFF3BF;border-color:#B76A16}
+    .ky.gone{height:0;border:none;border-top:5px dashed var(--plum);border-radius:0}
+    ol.rfx{list-style:none;margin:6px 0 0;padding:0}
+    ol.rfx li{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:2px solid #DCE2E7;font-size:20px;line-height:1.38}
+    ol.rfx li:last-child{border-bottom:none}
+    ol.rfx li .bd{margin:1px 0 0;flex:none}
+    ol.rfx em{font-style:normal;font-size:17px;font-weight:800;color:var(--ink2);margin-left:6px;white-space:nowrap}
+  </style>
+  <aside class="notes">[약 50초] 검증에서 고른 전술을 반영한 런타임 구조입니다. 노란 상자가 바뀐 곳, 초록이 추가된 곳입니다. 가장 큰 변화는 가운데입니다. 원래는 대여가 바뀔 때마다 조회 쪽에 알림을 보냈는데, 조회가 2초마다 직접 읽어 목록을 새로 만들도록 바꾸면서 알림 경로가 없어졌습니다. 그 덕분에 의존 방향이 한 방향으로 정리됐습니다. 결제는 5초 뒤 '확인 중'을 안내하고 60초까지 기다리며 멱등키를 붙이고, 토스 웹훅은 확인 신호로만 씁니다. 시연용 로그인과 결제창이 새로 들어갔습니다.</aside>
+</section>
+
+
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>변경 내역과 주요 ADR</h1>
+  <p class="sub">Stage 3 대비 변경 · 결정마다 감수한 결과 — 앞의 세 뷰가 반영본</p>
   <div class="body">
     <div class="row grow" style="gap:26px;align-items:stretch">
       <div class="panel fillq" style="width:860px;padding:14px 26px 20px">
@@ -551,7 +648,7 @@ body.print #notes{display:none}
     ul.adr b{display:block;font-size:24px;font-weight:800;line-height:1.32}
     ul.adr span{display:block;font-size:21px;color:var(--ink2);margin-top:4px}
   </style>
-  <aside class="notes">[약 60초] 검증에서 고른 전술로 Stage 3 설계가 이렇게 바뀌었습니다. 가짜 로그인과 결제창이 추가됐고, 조회는 알림을 받는 대신 2초마다 다시 만들도록 바뀌면서 알림 경로가 없어졌습니다. 그 결과 그룹 사이 의존 방향도 한 방향으로 정리됐습니다. 앞에서 본 세 뷰가 이 반영본입니다. 오른쪽 ADR에는 결정마다 감수한 비용을 함께 적었습니다. 예를 들어 미납이어도 반납은 완료시키는 대신, 미납이 있으면 다음 예약을 막습니다.</aside>
+  <aside class="notes">[약 40초] 바뀐 내용을 표로 정리했습니다. 앞에서 본 세 뷰가 이 반영본입니다. 오른쪽 ADR에는 결정마다 감수한 비용을 함께 적었습니다. 예를 들어 미납이어도 반납은 완료시키는 대신, 미납이 있으면 다음 예약을 막습니다.</aside>
 </section>
 
 <!-- ═════════════ 05 구현 결과 ═════════════ -->
@@ -618,7 +715,7 @@ body.print #notes{display:none}
     .rcr em{font-style:normal;font-size:16px;color:#AFC3D6}
     .slide tr.wt td{background:var(--amber-t)}
   </style>
-  <aside class="notes">[약 60초] 완료의 정의는 단계마다 완료 기준을 테스트로 증명하는 것입니다. 맨 위의 네 가지 검사는 acad-mcp의 run_checks 기준으로, 매 단계 완료 보고 전에 돌리고 결과를 함께 보고했습니다. arch는 의존 규칙 검사인데 보고 전용이라 완료를 막지 않습니다. 아래는 P0마다의 증명입니다. 동시 예약과 결제 일치는 가짜 DB가 아니라 실제 PostgreSQL로 증명했습니다. 남은 것은 실제 서버를 받는 일 하나입니다.</aside>
+  <aside class="notes">[약 50초] 완료의 정의는 단계마다 완료 기준을 테스트로 증명하는 것입니다. 맨 위의 네 가지 검사는 acad-mcp의 run_checks 기준으로, 매 단계 완료 보고 전에 돌리고 결과를 함께 보고했습니다. arch는 의존 규칙 검사인데 보고 전용이라 완료를 막지 않습니다. 아래는 P0마다의 증명입니다. 동시 예약과 결제 일치는 가짜 DB가 아니라 실제 PostgreSQL로 증명했습니다. 남은 것은 실제 서버를 받는 일 하나입니다.</aside>
 </section>
 
 <!-- ───────────── 회고 ───────────── -->
