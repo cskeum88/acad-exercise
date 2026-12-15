@@ -14,7 +14,7 @@
 
 | 순서 | 문서 | 내용 |
 |---|---|---|
-| 0 | [docs/retro/index.html](docs/retro/index.html) | 회고 발표자료 40장 — 전체 흐름을 한 번에 보려면 여기부터 (아래 「발표자료 보기」) |
+| 0 | [회고 발표자료](https://cskeum88.github.io/acad-exercise/retro/) | 40장 — 전체 흐름을 한 번에 보려면 여기부터 (원본 `docs/retro/index.html`) |
 | 1 | [docs/arch-story.md](docs/arch-story.md) | 아키텍처 스토리 — 시스템 정의, 범위, 시나리오 S1~S13, 가정 |
 | 2 | [docs/architecture-drivers.md](docs/architecture-drivers.md) | 아키텍처 드라이버 — 기능 드라이버, 품질 속성(P0 4개), 제약사항 |
 | 3 | [docs/architecture.md](docs/architecture.md) | 아키텍처 합성 — 설계 관심사별 결정, Module · C&C · Allocation 뷰 |
@@ -24,7 +24,7 @@
 | 7 | [docs/code-review.md](docs/code-review.md) | ④ 단계 뒤 받은 코드 리뷰 — 결제 · 예약 결함 4건, 반영은 커밋 `29d700a` |
 | 8 | [docs/demo-script.md](docs/demo-script.md) | 시나리오 S1~S13 시연 대본 |
 
-설계 문서의 다이어그램은 [docs/diagram-preview.html](docs/diagram-preview.html)에 그림으로 모아 두었습니다(저장소를 받은 뒤 브라우저로 열기).
+설계 문서의 다이어그램은 [설계 다이어그램 모음](https://cskeum88.github.io/acad-exercise/diagram-preview.html)에 그림으로 모아 두었습니다.
 
 ## 시스템 한눈에
 
@@ -164,7 +164,14 @@ e2e와 리허설은 외부로 나가는 길이 없는 망에서 돌아, 외부 �
 
 ## 발표자료 보기
 
-GitHub 웹에서는 HTML이 그대로 보이지 않으므로 저장소를 받아서 엽니다.
+웹에서 바로 볼 수 있습니다(GitHub Pages).
+
+| 자료 | 주소 |
+|---|---|
+| 회고 발표자료 | https://cskeum88.github.io/acad-exercise/retro/ |
+| 설계 다이어그램 모음 | https://cskeum88.github.io/acad-exercise/diagram-preview.html |
+
+받아서 열 때는 이렇게 합니다.
 
 ```sh
 git clone https://github.com/cskeum88/acad-exercise.git
