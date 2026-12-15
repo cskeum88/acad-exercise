@@ -2,7 +2,7 @@
 
 캠퍼스에서 주변 이동수단(전동킥보드 · 전기자전거 · 셔틀버스)을 빨리 찾고, 킥보드와 자전거는 예약 · 결제 · 이용 · 반납까지 하는 서비스입니다.
 
-이 저장소는 **ACAD(Architecture-Centric AI-native Development) 방법론 교육용 실습**입니다. 아키텍처를 좌우하는 요구사항을 먼저 정하고, 그 설계를 코딩 에이전트에게 지침으로 넘겨 구현까지 가는 흐름을 처음부터 끝까지 담았습니다.
+이 저장소는 **ACAD(Architecture-Centric AI-native Development) 방법론 교육용 실습**입니다. 아키텍처를 좌우하는 요구사항을 먼저 정하고, 그 설계를 코딩 에이전트에게 지침으로 넘겨 구현까지 가는 흐름을 처음부터 끝까지 담았습니다. 설계와 검사에 쓴 도구는 [ACAD-MCP](https://cskeum88.github.io/acad/)입니다.
 
 ```
 설계 문서 5종  →  에이전트 지침(CLAUDE.md)  →  단계별 구현 ①~⑤  →  테스트로 완료 증명  →  회고
@@ -171,6 +171,7 @@ e2e와 리허설은 외부로 나가는 길이 없는 망에서 돌아, 외부 �
 | 회고 요약 (13장 · 10분) | https://cskeum88.github.io/acad-exercise/retro/core.html |
 | 회고 발표자료 상세 (40장) | https://cskeum88.github.io/acad-exercise/retro/ |
 | 설계 다이어그램 모음 | https://cskeum88.github.io/acad-exercise/diagram-preview.html |
+| ACAD-MCP 소개 (이 실습에 쓴 도구) | https://cskeum88.github.io/acad/ |
 
 받아서 열 때는 이렇게 합니다.
 
