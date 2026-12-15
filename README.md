@@ -14,7 +14,7 @@
 
 | 순서 | 문서 | 내용 |
 |---|---|---|
-| 0 | [회고 발표자료](https://cskeum88.github.io/acad-exercise/retro/) | 40장 — 전체 흐름을 한 번에 보려면 여기부터 (원본 `docs/retro/index.html`) |
+| 0 | [회고 요약](https://cskeum88.github.io/acad-exercise/retro/core.html) · [상세](https://cskeum88.github.io/acad-exercise/retro/) | 전체 흐름을 한 번에 — 10분 요약 12장, 참고용 상세 40장 (원본 `docs/retro/`) |
 | 1 | [docs/arch-story.md](docs/arch-story.md) | 아키텍처 스토리 — 시스템 정의, 범위, 시나리오 S1~S13, 가정 |
 | 2 | [docs/architecture-drivers.md](docs/architecture-drivers.md) | 아키텍처 드라이버 — 기능 드라이버, 품질 속성(P0 4개), 제약사항 |
 | 3 | [docs/architecture.md](docs/architecture.md) | 아키텍처 합성 — 설계 관심사별 결정, Module · C&C · Allocation 뷰 |
@@ -168,14 +168,15 @@ e2e와 리허설은 외부로 나가는 길이 없는 망에서 돌아, 외부 �
 
 | 자료 | 주소 |
 |---|---|
-| 회고 발표자료 | https://cskeum88.github.io/acad-exercise/retro/ |
+| 회고 요약 (12장 · 10분) | https://cskeum88.github.io/acad-exercise/retro/core.html |
+| 회고 발표자료 상세 (40장) | https://cskeum88.github.io/acad-exercise/retro/ |
 | 설계 다이어그램 모음 | https://cskeum88.github.io/acad-exercise/diagram-preview.html |
 
 받아서 열 때는 이렇게 합니다.
 
 ```sh
 git clone https://github.com/cskeum88/acad-exercise.git
-open acad-exercise/docs/retro/index.html    # Windows는 start, Linux는 xdg-open
+open acad-exercise/docs/retro/core.html     # 요약. 상세는 index.html · Windows는 start, Linux는 xdg-open
 ```
 
 ← → 키나 클릭으로 넘기고, N은 발표자 노트입니다. 주소 끝에 `?print`를 붙여 인쇄하면 PDF로 저장할 수 있습니다. 이미지가 `docs/retro/img/`에 있으므로 폴더째 옮겨야 합니다.
