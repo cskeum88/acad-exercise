@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>캠퍼스 이동수단 공유 시스템 — ACAD 회고</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+  --bg:#F3F5F7; --panel:#FFFFFF; --ink:#08131F; --ink2:#2B3B4E; --foot:#313D4B;
+  --line:#B8C3CC; --line2:#C3CCD4; --navy:#17354A;
+  --blue:#176FB5; --blue2:#2676B8; --green:#16805D; --amber:#B76A16; --plum:#7A5158; --indigo:#55618F;
+  --blue-t:#E3EEF8; --green-t:#E2F1EA; --amber-t:#F8ECDD; --plum-t:#F2E7E9; --indigo-t:#E8EAF3;
+  --sans:'Pretendard Variable',Pretendard,'Apple SD Gothic Neo','Malgun Gothic','Noto Sans KR',sans-serif;
+  --mono:'SF Mono',Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0E141B;overflow:hidden}
+#stage{position:absolute;left:50%;top:50%;width:1920px;height:1080px;transform-origin:0 0}
+.slide{position:absolute;inset:0;width:1920px;height:1080px;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  word-break:keep-all;overflow-wrap:break-word;display:none;flex-direction:column;padding:60px 110px 80px 128px;overflow:hidden;
+  font-size:24px;font-weight:650;line-height:1.42}
+.slide.active{display:flex}
+.slide[data-sec="1"]{--sec:#176FB5}.slide[data-sec="2"]{--sec:#3A5A9B}.slide[data-sec="3"]{--sec:#1F7A8C}
+.slide[data-sec="4"]{--sec:#55618F}.slide[data-sec="5"]{--sec:#2B6F5E}.slide[data-sec="6"]{--sec:#16805D}
+.slide{--sec:#176FB5}
+.slide[data-sec]::before{content:'';position:absolute;left:0;top:0;bottom:0;width:10px;background:var(--sec)}
+.label{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:750;color:var(--sec);letter-spacing:.02em}
+.label .no{font-family:var(--mono);font-weight:700;letter-spacing:.08em}
+h1{font-size:54px;font-weight:780;line-height:1.22;margin:16px 0 0;letter-spacing:-.012em}
+.sub{font-size:26px;font-weight:620;color:var(--ink2);margin:10px 0 0;line-height:1.35}
+.body{flex:1;min-height:0;margin-top:32px;display:flex;flex-direction:column;gap:22px;position:relative}
+.foot{position:absolute;left:128px;right:110px;top:1024px;height:24px;display:flex;justify-content:space-between;align-items:center;font-size:15px;font-weight:600;color:var(--foot)}
+.foot .pg{font-family:var(--mono);font-weight:600;letter-spacing:.04em}
+.foot .term b{font-weight:800}
+.progress{position:absolute;left:128px;right:110px;top:1062px;height:4px;display:flex;gap:8px}
+.progress i{flex:1;background:#C7D0D8}.progress i.on{background:var(--sec)}
+.notes{display:none}
+
+/* 공통 블록 */
+.panel{background:var(--panel);border-radius:14px;padding:24px 30px}
+.row{display:flex;gap:28px}.col{display:flex;flex-direction:column;gap:18px}
+.grow{flex:1;min-width:0}
+.node.grow{flex:1;min-width:0}
+.slide table.t.roomy td{padding:15px 14px}
+.slide table.t.roomy th{padding:8px 14px 12px}
+.band{background:var(--navy);color:#fff;border-left:10px solid #4AA3FF;padding:20px 30px;font-size:25px;font-weight:800;line-height:1.35;border-radius:4px}
+.band .k{color:#9CCBFF}
+.mono{font-family:var(--mono)}
+.tag{display:inline-block;font-size:18px;font-weight:750;padding:3px 10px;border-radius:6px;background:var(--blue-t);color:var(--blue);white-space:nowrap;line-height:1.3}
+.tag.g{background:var(--green-t);color:var(--green)}.tag.a{background:var(--amber-t);color:var(--amber)}
+.tag.p{background:var(--plum-t);color:var(--plum)}.tag.i{background:var(--indigo-t);color:var(--indigo)}
+.tag.d{background:#E6EAEE;color:var(--ink2)}
+.ok{color:var(--green);font-weight:800}.warn{color:var(--amber);font-weight:800}.bad{color:var(--plum);font-weight:800}
+.muted{color:var(--ink2)}
+.hd{font-size:28px;font-weight:800;line-height:1.3;margin:0}
+.hd small{font-size:20px;font-weight:700;color:var(--ink2);margin-left:10px}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{padding:9px 0 9px 22px;border-bottom:2px solid #DCE2E7;position:relative;font-size:22px;line-height:1.38}
+ul.list li:last-child{border-bottom:none}
+ul.list li::before{content:'';position:absolute;left:2px;top:21px;width:9px;height:9px;border-radius:2px;background:var(--sec)}
+ul.list.tight li{padding:6px 0 6px 22px;font-size:21px}
+ul.list.tight li::before{top:17px}
+
+/* 표 */
+table.t{width:100%;border-collapse:collapse;font-size:21px;line-height:1.36}
+table.t th{font-size:19px;font-weight:780;color:var(--ink2);text-align:left;padding:8px 14px 10px;border-bottom:3px solid var(--ink);white-space:nowrap}
+table.t td{padding:10px 14px;border-bottom:2px solid #D3DAE0;vertical-align:top;font-weight:620}
+table.t tr:last-child td{border-bottom:none}
+table.t td.id{font-weight:800;white-space:nowrap;color:var(--sec)}
+table.t td.b{font-weight:780}
+table.t.sm{font-size:20px}
+table.t.sm td{padding:8px 12px}
+table.t.sm th{padding:6px 12px 8px}
+.nw{white-space:nowrap}
+
+/* 흐름 연결선 (가로) */
+.flow{display:flex;align-items:stretch}
+.node{border:3px solid var(--ink2);background:#fff;border-radius:10px;padding:8px 16px;font-size:21px;font-weight:760;line-height:1.28;
+  min-height:66px;display:flex;flex-direction:column;justify-content:center;flex:none}
+.node small{display:block;font-size:18px;font-weight:620;color:var(--ink2);margin-top:2px}
+.node.hl{border-color:var(--sec);background:#F4FAFB}
+.node.db{border-color:var(--blue)}
+.node.ext{border-style:dashed}
+.conn{flex:1;min-width:110px;position:relative;font-size:18px;font-weight:700;color:var(--ink2);line-height:1.22}
+.conn::after{content:'';position:absolute;left:0;right:17px;top:calc(50% - 3px);height:6px;background:var(--ink2)}
+.conn::before{content:'';position:absolute;right:0;top:calc(50% - 11px);border-left:18px solid var(--ink2);border-top:11px solid transparent;border-bottom:11px solid transparent}
+.conn.rev::after{left:17px;right:0}
+.conn.rev::before{right:auto;left:0;border-left:none;border-right:18px solid var(--ink2)}
+.conn span{position:absolute;left:6px;right:6px;bottom:calc(50% + 7px);text-align:center}
+.conn span.below{bottom:auto;top:calc(50% + 7px)}
+
+/* 아래 방향 연결선 */
+.down{height:58px;position:relative}
+.down::after{content:'';position:absolute;left:calc(50% - 3px);top:0;bottom:17px;width:6px;background:var(--ink2)}
+.down::before{content:'';position:absolute;left:calc(50% - 11px);bottom:0;border-top:18px solid var(--ink2);border-left:11px solid transparent;border-right:11px solid transparent}
+.down span{position:absolute;left:calc(50% + 20px);top:14px;font-size:19px;font-weight:700;color:var(--ink2);white-space:nowrap}
+
+/* 표지·클로징 */
+.slide.dark{background:#0A0F16;color:#E9EFF6}
+.cover{padding:0}
+.cv-left{position:absolute;left:128px;top:250px;width:1060px}
+.cv-kicker{font-size:24px;font-weight:750;color:#4AA3FF;letter-spacing:.04em}
+.cv-title{font-size:78px;font-weight:800;line-height:1.18;margin:22px 0 0;letter-spacing:-.02em}
+.cv-sub{font-size:34px;font-weight:650;color:#C9D4E1;margin:24px 0 0}
+.cv-items{margin-top:70px;display:flex;flex-wrap:wrap;gap:12px 0;font-size:22px;font-weight:650;color:#C9D4E1;max-width:1000px}
+.cv-items span{white-space:nowrap}
+.cv-items span+span::before{content:'·';margin:0 14px;color:#97A4B5}
+.cv-date{position:absolute;left:128px;top:960px;font-family:var(--mono);font-size:22px;color:#97A4B5;letter-spacing:.06em}
+.cv-phone{position:absolute;right:170px;top:110px;width:420px}
+.cv-phone img{width:100%;display:block;border:12px solid #1E2733;border-radius:44px}
+
+/* 휴대폰 캡처 */
+.phones{display:flex;justify-content:space-between;align-items:flex-start;flex:1}
+.ph{width:318px;display:flex;flex-direction:column;gap:14px}
+.ph .fr{border:9px solid var(--ink);border-radius:34px;overflow:hidden;background:#fff;height:658px}
+.ph .fr img{width:100%;display:block}
+.ph .cap{font-size:21px;font-weight:700;line-height:1.32}
+.ph .cap .tag{margin-right:6px;font-size:17px;padding:2px 8px}
+.chev{align-self:center;margin-top:-90px;width:0;height:0;border-left:22px solid var(--ink2);border-top:16px solid transparent;border-bottom:16px solid transparent}
+
+/* 관리자 캡처 */
+.shot{border:3px solid var(--ink2);border-radius:12px;overflow:hidden;background:#fff}
+.shot img{display:block;width:100%}
+
+/* 큰 숫자 */
+.num{font-weight:820;color:var(--blue);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+
+/* 인쇄 */
+@page{size:1920px 1080px;margin:0}
+body.print{overflow:visible;height:auto;background:#fff}
+body.print #stage{position:static;transform:none!important;width:1920px;height:auto}
+body.print .slide{display:flex!important;position:relative;break-after:page;page-break-after:always}
+body.print #notes{display:none}
+@media print{
+  html,body{overflow:visible!important;height:auto!important;background:#fff}
+  #stage{position:static!important;transform:none!important;width:1920px;height:auto}
+  .slide{display:flex!important;position:relative!important;break-after:page;page-break-after:always}
+  #notes{display:none!important}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;box-shadow:none!important}
+}
+#notes{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;background:rgba(10,15,22,.94);color:#E9EFF6;
+  font:500 17px/1.6 var(--sans);padding:16px 28px;display:none;border-top:3px solid #4AA3FF}
+#notes.on{display:block}
+</style>
+</head>
+<body>
+<div id="stage">
+
+<!-- ───────────── 표지 ───────────── -->
+<section class="slide dark cover" data-kind="cover">
+  <div class="cv-left">
+    <div class="cv-kicker">ACAD 회고</div>
+    <h1 class="cv-title">캠퍼스 이동수단<br>공유 시스템</h1>
+    <p class="cv-sub">아키텍처 설계에서 시연 MVP 구현까지</p>
+    <div class="cv-items"><span>아키텍처 스토리</span><span>드라이버</span><span>스타일과 뷰</span><span>검증</span><span>구현 결과</span><span>테스트 완료 기준</span></div>
+  </div>
+  <div class="cv-phone"><img src="img/s02-map.png" alt="학생 화면 — 가상 캠퍼스 지도와 주변 기기"></div>
+  <div class="cv-date">2026-12-15</div>
+  <aside class="notes">캠퍼스 이동수단 공유 시스템을 ACAD로 설계하고 시연 MVP까지 구현한 과정을 돌아봅니다. 오른쪽은 실제 학생 화면입니다.</aside>
+</section>
+
+<!-- ───────────── 발표 구성 ───────────── -->
+<section class="slide" data-kind="intro">
+  <div class="label">OVERVIEW</div>
+  <h1>발표 구성</h1>
+  <div class="body">
+    <div class="row grow" style="gap:60px">
+      <div class="col grow" style="gap:0">
+        <div class="toc"><b class="mono">01</b><div><div class="t">아키텍처 스토리</div><div class="d">시스템 정의 · 범위 · 컨텍스트 · 시나리오 13개 · 가정</div></div></div>
+        <div class="toc"><b class="mono">02</b><div><div class="t">아키텍처 드라이버</div><div class="d">피처 35개 → 기능 드라이버 8개 · 품질 속성 P0 4개 · 제약 13개</div></div></div>
+        <div class="toc"><b class="mono">03</b><div><div class="t">아키텍처 스타일과 뷰</div><div class="d">Mixed Architecture · 설계 원칙 · Module · C&amp;C · Allocation 뷰</div></div></div>
+      </div>
+      <div class="col grow" style="gap:0">
+        <div class="toc"><b class="mono">04</b><div><div class="t">아키텍처 검증</div><div class="d">유틸리티 트리 · Top 시나리오 5개 · 리스크 15개 · ADR 10개</div></div></div>
+        <div class="toc"><b class="mono">05</b><div><div class="t">구현 결과</div><div class="d">구현 순서 ①~⑤ · 바뀐 결정 · 학생 화면 · 관리자 화면</div></div></div>
+        <div class="toc"><b class="mono">06</b><div><div class="t">테스트 완료 기준</div><div class="d">테스트 작성 원칙 · run_checks · 준수 검사 · Phase 1 완료 기준</div></div></div>
+      </div>
+    </div>
+  </div>
+  <style>
+    .toc{display:flex;gap:30px;align-items:flex-start;padding:48px 0;border-bottom:3px solid var(--line2)}
+    .toc:last-child{border-bottom:none}
+    .toc b{font-size:58px;font-weight:700;color:var(--blue);line-height:1;width:96px;flex:none}
+    .toc .t{font-size:36px;font-weight:800;line-height:1.25}
+    .toc .d{font-size:24px;font-weight:620;color:var(--ink2);margin-top:10px}
+  </style>
+  <aside class="notes">ACAD 산출물 다섯 개의 순서대로 1~4부를, 구현 결과와 테스트 완료 기준을 5~6부로 봅니다.</aside>
+</section>
+
+<!-- ───────────── ACAD 진행 경로 ───────────── -->
+<section class="slide" data-kind="intro">
+  <div class="label">OVERVIEW</div>
+  <h1>ACAD 진행 경로</h1>
+  <p class="sub">설계 5단계의 산출물이 다음 단계의 입력 — 구현 계획의 순서대로 구현 5단계</p>
+  <div class="body">
+    <div class="panel" style="padding:26px 30px 30px">
+      <div class="railhd">설계 — 산출물 5종 <span class="tag d">docs/</span></div>
+      <div class="flow">
+        <div class="node stg"><b>① 아키텍처 스토리</b><small class="mono">arch-story.md</small></div>
+        <div class="conn"></div>
+        <div class="node stg"><b>② ASR 도출</b><small class="mono">architecture-drivers.md</small></div>
+        <div class="conn"></div>
+        <div class="node stg"><b>③ 아키텍처 합성</b><small class="mono">architecture.md</small></div>
+        <div class="conn"></div>
+        <div class="node stg"><b>④ 아키텍처 검증</b><small class="mono">validation-report.md</small></div>
+        <div class="conn"></div>
+        <div class="node stg"><b>⑤ 구현 계획</b><small class="mono">implementation-plan.md</small></div>
+      </div>
+      <div class="railhd" style="margin-top:30px">구현 — 단계마다 완료 기준을 테스트로 증명</div>
+      <div class="flow">
+        <div class="node stg im"><b>① 뼈대</b><small>Walking Skeleton</small></div>
+        <div class="conn"></div>
+        <div class="node stg im"><b>② 기반</b><small>검사 · 규칙 · 감사</small></div>
+        <div class="conn"></div>
+        <div class="node stg im"><b>③ 핵심 거래</b><small>만료 · 요금 · 미납</small></div>
+        <div class="conn"></div>
+        <div class="node stg im"><b>④ 셔틀 · 관리</b><small>셔틀 · 관리자 화면</small></div>
+        <div class="conn"></div>
+        <div class="node stg im"><b>⑤ 완성 · 배포</b><small>QR · 부하 · 설치 키트</small></div>
+      </div>
+    </div>
+    <div class="facts">
+      <div><span class="num">4주</span><em>개발 기간 (계획)</em></div>
+      <div><span class="num">1명</span><em>개발자 + 코딩 에이전트</em></div>
+      <div><span class="num">35</span><em>피처 (시연 대상 32)</em></div>
+      <div><span class="num">4</span><em>품질 속성 P0</em></div>
+      <div><span class="num">8 · 5</span><em>도메인 모듈 · 포트</em></div>
+      <div><span class="num">10</span><em>ADR</em></div>
+    </div>
+    <div class="band">설계 문서 5종이 구현의 입력 — 설계 원칙은 에이전트 지침(CLAUDE.md)으로, 완료 기준은 테스트로</div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  ASR — 아키텍처를 좌우하는 핵심 요구사항 · ADR — 아키텍처 결정 기록 · P0 — 최우선 품질 목표 · MVP — 최소 기능 제품</span><span class="pg"></span></div>
+  <style>
+    .railhd{font-size:22px;font-weight:800;color:var(--ink2);margin-bottom:14px;display:flex;gap:12px;align-items:center}
+    .stg{width:272px;align-items:flex-start;padding:8px 14px}
+    .stg b{font-size:24px;font-weight:800}
+    .stg small{font-size:17px}
+    .railhd + .flow .conn{min-width:40px}
+    .stg small.mono{font-size:16px}
+    .stg.im{border-color:var(--green)}
+    .facts{display:flex;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);margin-top:6px}
+    .facts>div{flex:1;padding:20px 22px;border-left:2px solid var(--line2);display:flex;flex-direction:column;gap:4px}
+    .facts>div:first-child{border-left:none;padding-left:4px}
+    .facts .num{font-size:50px;line-height:1.1}
+    .facts em{font-style:normal;font-size:21px;font-weight:700;color:var(--ink2)}
+  </style>
+  <aside class="notes">설계 다섯 단계는 각각 문서 하나를 남기고, 다음 단계는 앞 문서를 입력으로 씁니다. 구현은 구현 계획 2.2절의 순서를 그대로 따랐고, 단계마다 완료 기준을 테스트로 증명한 뒤에 넘어갔습니다.</aside>
+</section>
+
+<!-- ═════════════ 01 아키텍처 스토리 ═════════════ -->
+<section class="slide" data-sec="1">
+  <div class="label"><span class="no">01</span>아키텍처 스토리</div>
+  <h1>시스템 정의</h1>
+  <p class="sub">주요 사용자 · 해결할 문제 · 제공 기능</p>
+  <div class="body">
+    <div class="panel" style="border-left:10px solid var(--sec);padding:30px 36px">
+      <div style="font-size:36px;font-weight:780;line-height:1.36">캠퍼스에서 주변 이동수단(전동킥보드 · 전기자전거 · 셔틀버스)을 빨리 찾고,<br>전동킥보드 · 전기자전거는 바로 예약 · 결제 · 반납까지 하는 서비스</div>
+    </div>
+    <div class="row" style="gap:0;align-items:stretch">
+      <div class="panel grow vs">
+        <div class="vh">지금</div>
+        <ul class="list"><li>주변 이동수단의 위치를 알기 어려움</li><li>걸어가거나 셔틀을 놓침</li></ul>
+      </div>
+      <div class="vsmid"><div class="conn"></div></div>
+      <div class="panel grow vs" style="background:#F4F9FD">
+        <div class="vh" style="color:var(--blue)">이 시스템</div>
+        <ul class="list"><li>가까운 기기와 셔틀 도착 시점을 한 화면에서 확인</li><li>앱 설치 없이 모바일 웹으로 바로 대여</li></ul>
+      </div>
+    </div>
+    <div class="row" style="gap:90px">
+      <div class="panel grow"><div class="vh2">주요 사용자</div><div class="vt"><b>학생</b> — 주 사용자 · 찾기 · 예약 · 결제 · 반납 · 신고<br><b>관리자</b> — 운영 담당자 · 기기 관리 · 강제 종료 · 현황</div></div>
+      <div class="panel grow"><div class="vh2">기기</div><div class="vt"><b>전동킥보드 · 전기자전거</b> — QR + 수동 잠금<br>시스템과 통신 없음 → 위치 · 고장 · 배터리는 사람이 입력</div></div>
+    </div>
+    <div class="band">핵심 문제 두 가지 — <span class="k">빨리 찾기</span> · <span class="k">바로 빌리기</span></div>
+  </div>
+  <div class="foot"><span>근거 문서 · arch-story.md 1절</span><span class="pg"></span></div>
+  <style>
+    .vs{padding:22px 30px}.vh{font-size:26px;font-weight:800;margin-bottom:4px}
+    .vsmid{width:90px;flex:none;display:flex;align-items:center}.vsmid .conn{height:40px;margin:0 14px;min-width:0}
+    .vh2{font-size:22px;font-weight:800;color:var(--sec);margin-bottom:6px}.vt{font-size:23px;line-height:1.5}
+  </style>
+  <aside class="notes">시스템 정의 한 줄이 이후 모든 결정의 출발점입니다. 핵심 문제는 빨리 찾기와 바로 빌리기 두 가지이고, 기기가 시스템과 통신하지 않는다는 점이 설계 전체에 영향을 줍니다.</aside>
+</section>
+
+<section class="slide" data-sec="1">
+  <div class="label"><span class="no">01</span>아키텍처 스토리</div>
+  <h1>시스템 범위</h1>
+  <p class="sub">In-Scope 13 · Out-of-Scope 9 · 시연 이후로 미룸 6</p>
+  <div class="body">
+    <div class="row grow" style="gap:24px">
+      <div class="panel scope" style="flex:1.25"><div class="sh" style="border-color:var(--blue);color:var(--blue)">In-Scope — 이 시스템의 책임</div>
+        <ul class="list tight">
+          <li>학교 SSO 로그인 · 첫 로그인 계정 생성 · 위치정보 동의</li>
+          <li>주변 이동수단 찾기 — 반경 300m, 지도 · 목록</li>
+          <li>셔틀 위치 · 도착 예상(조회 전용), 수신 끊김 표시</li>
+          <li>예약 — 1인 1대, 3분 안 30분 선결제, 확정부터 5분 유지</li>
+          <li>확정 후 5분 안 QR 없으면 자동 취소 · 환불</li>
+          <li>전동킥보드 첫 예약 시 면허 보유 · 안전수칙 확인</li>
+          <li>QR 대여 시작 — 카메라 불가 시 기기 번호 입력</li>
+          <li>고장 · 분실 · 방전 신고 → 지도에서 숨김, 이용 전이면 환불</li>
+          <li>반납 — 위치 기록, 추가 요금, 미결제여도 반납 완료(미납)</li>
+          <li>결제 — 토스페이먼츠 위임(선결제 · 추가 요금 · 환불)</li>
+          <li>관리자 — 기기 등록 · 위치 · 상태, 강제 종료, 불일치 처리</li>
+          <li>운영 규칙 파일 — 요금 · 시간을 재시작 없이 반영</li>
+          <li>개인정보 · 위치정보 접근 기록, 보관 기간 지난 위치 파기</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--ink2);color:var(--ink2)">Out-of-Scope — 명시적 제외</div>
+        <ul class="list tight">
+          <li>네이티브 앱 → 모바일 웹</li>
+          <li>스마트 잠금(IoT) 원격 해제</li>
+          <li>셔틀 좌석 예약 · 결제</li>
+          <li>자체 회원가입 · 비밀번호 → SSO</li>
+          <li>카드 정보 직접 보관</li>
+          <li>토스 자동결제(빌링)</li>
+          <li>면허 진위 자동 조회</li>
+          <li>AWS 배포 구성 → 미래 방향</li>
+          <li>다중 캠퍼스 · 동적 요금 · 쿠폰</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--amber);color:var(--amber)">시연 이후로 미룸</div>
+        <ul class="list tight">
+          <li>내 이용 · 결제 내역 조회</li>
+          <li>예약 직접 취소</li>
+          <li>하루 예약 제한</li>
+          <li>셔틀 노선 · 정류장 등록 화면</li>
+          <li>셔틀 끊김 관리자 알림</li>
+          <li>운영 규칙 편집 화면</li>
+        </ul>
+        <div class="hold"><b>보류</b> 반납 구역 판정 — 가정 A8(GPS 정확도)이 깨지면 재검토</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · arch-story.md 2절</span><span class="pg"></span></div>
+  <style>
+    .scope{padding:18px 24px}
+    .sh{font-size:22px;font-weight:800;border-bottom:3px solid;padding-bottom:8px;margin-bottom:4px}
+    .hold{margin-top:16px;padding:12px 14px;background:var(--amber-t);border-radius:8px;font-size:20px;line-height:1.4}
+    .hold b{color:var(--amber);margin-right:8px}
+  </style>
+  <aside class="notes">시연 이후로 미룬 여섯 가지는 Stage 4 리스크 검토와 일정 판단에서 나왔습니다. 예약 직접 취소와 하루 예약 제한은 실서비스 전에는 반드시 만들어야 하는 항목으로 남아 있습니다.</aside>
+</section>
+
+<section class="slide" data-sec="1">
+  <div class="label"><span class="no">01</span>아키텍처 스토리</div>
+  <h1>컨텍스트 다이어그램</h1>
+  <p class="sub">시스템 경계와 외부 행위자 — 기기는 시스템 밖</p>
+  <div class="body">
+    <div class="ctx">
+      <svg class="ctx-svg" width="1682" height="720" viewBox="0 0 1682 720">
+        <defs><marker id="ah" markerUnits="userSpaceOnUse" markerWidth="22" markerHeight="22" refX="20" refY="11" orient="auto"><path d="M0,0 L22,11 L0,22 z" fill="#2B3B4E"/></marker></defs>
+        <g stroke="#2B3B4E" stroke-width="6" fill="none" marker-end="url(#ah)">
+          <line x1="440" y1="85" x2="621" y2="205"/>
+          <line x1="440" y1="315" x2="621" y2="315"/>
+          <line x1="440" y1="525" x2="621" y2="405"/>
+          <line x1="1061" y1="205" x2="1242" y2="85"/>
+          <line x1="1061" y1="292" x2="1242" y2="292"/>
+          <line x1="1242" y1="338" x2="1061" y2="338"/>
+          <line x1="1061" y1="405" x2="1242" y2="525"/>
+        </g>
+      </svg>
+      <div class="cx" style="left:0;top:0;height:170px"><b>학생</b><span class="tag d">모바일 웹</span><p>찾기 · 예약 · 결제 · QR 대여 · 반납 · 고장 신고</p></div>
+      <div class="cx" style="left:0;top:230px;height:170px"><b>관리자</b><span class="tag d">웹 대시보드</span><p>기기 등록 · 위치 지정 · 상태 관리 · 강제 종료 · 현황 조회</p></div>
+      <div class="cx" style="left:0;top:460px;height:130px"><b>셔틀 GPS 단말</b><p>위치를 주기적으로 전송</p></div>
+      <div class="cx sys" style="left:621px;top:150px;height:290px"><b>캠퍼스 이동수단<br>공유 시스템</b><p>모바일 웹 · 관리자 웹 · 서버</p></div>
+      <div class="cx ex" style="left:1242px;top:0;height:170px"><b>학교 SSO</b><p>인증 위임 — 학생 · 관리자 신원 확인</p></div>
+      <div class="cx ex" style="left:1242px;top:230px;height:170px"><b>토스페이먼츠</b><p>승인 · 조회 · 취소 → 결과 통지 · 카드 정보는 여기에만</p></div>
+      <div class="cx ex" style="left:1242px;top:460px;height:130px"><b>네이버 지도 API</b><p>기기 · 셔틀 위치 지도 표시</p></div>
+      <div class="dev"><span class="tag a">시스템 밖</span><b>전동킥보드 · 전기자전거</b> — 시스템과 통신 없음 · 학생은 QR 스캔 · 수동 잠금, 관리자는 충전 · 수리 · 재배치</div>
+    </div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  SSO — 한 번의 학교 계정 로그인으로 여러 서비스 이용 · 웹훅 — 외부 서비스가 결과를 서버로 알려 주는 호출</span><span class="pg"></span></div>
+  <style>
+    .ctx{position:relative;width:1682px;height:720px}
+    .ctx-svg{position:absolute;left:0;top:0}
+    .cx{position:absolute;width:440px;background:#fff;border:3px solid var(--ink2);border-radius:12px;padding:18px 24px}
+    .cx b{font-size:28px;font-weight:800;margin-right:12px}
+    .cx p{margin:8px 0 0;font-size:21px;line-height:1.4;color:var(--ink2)}
+    .cx.sys{background:var(--blue);border-color:var(--blue);color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center}
+    .cx.sys b{font-size:34px;margin:0;line-height:1.3}.cx.sys p{color:#DCEBF8;font-size:21px}
+    .cx.ex{border-style:dashed}
+    .dev{position:absolute;left:0;right:0;top:630px;height:90px;border:3px dashed var(--amber);border-radius:12px;background:#FCF6EE;display:flex;align-items:center;gap:16px;padding:0 26px;font-size:22px}
+    .dev b{font-size:24px}
+  </style>
+  <aside class="notes">실선 상자는 사람, 점선 상자는 외부 시스템입니다. 기기는 시스템과 통신하지 않기 때문에 아래 띠로 따로 표시했습니다. 위치와 고장 정보가 학생과 관리자 입력으로만 들어온다는 제약이 여기서 나옵니다.</aside>
+</section>
+
+<section class="slide" data-sec="1">
+  <div class="label"><span class="no">01</span>아키텍처 스토리</div>
+  <h1>핵심 시나리오</h1>
+  <p class="sub">S1~S13 — 시나리오마다 핵심 품질 속성을 함께 기록</p>
+  <div class="body">
+    <div class="panel" style="padding:10px 26px">
+      <table class="t sm">
+        <thead><tr><th style="width:70px">#</th><th style="width:150px">역할</th><th>시나리오</th><th style="width:300px">핵심 품질 속성</th></tr></thead>
+        <tbody>
+          <tr><td class="id">S1</td><td>학생</td><td>주변(반경 300m) 이용 가능 기기와 셔틀 위치를 지도에서 확인</td><td>성능</td></tr>
+          <tr><td class="id">S2</td><td>학생</td><td>다음 셔틀의 도착 예상 시간 확인</td><td>정보 신선도</td></tr>
+          <tr class="core"><td class="id">S3</td><td>학생</td><td>기기 선택 → 3분 안에 30분 요금 결제 → 확정부터 5분 유지 · 첫 킥보드는 면허 확인</td><td>예약 · 결제 일관성</td></tr>
+          <tr class="core"><td class="id">S4</td><td>학생</td><td>QR 스캔(또는 기기 번호) → 본인 예약 확인 → 이용 시작</td><td>보안 · 사용편의성</td></tr>
+          <tr class="core"><td class="id">S5</td><td>학생</td><td>반납 위치 기록 · 35분 초과 시 추가 요금 · 미결제여도 반납 완료</td><td>결제 일관성 · 요금 정확성</td></tr>
+          <tr class="core"><td class="id">S6</td><td>시스템</td><td>3분 안 결제 없으면 기기 해제 · 확정 후 5분 QR 없으면 취소 · 환불</td><td>예약 · 결제 일관성</td></tr>
+          <tr><td class="id">S7</td><td>학생 · 관리자</td><td>학교 SSO 로그인 · 첫 로그인 계정 생성 · 학생 위치정보 동의</td><td>보안</td></tr>
+          <tr><td class="id">S8</td><td>관리자</td><td>기기 등록 · 위치 지정, 수리 · 충전 중인 기기를 지도에서 숨김</td><td>사용편의성</td></tr>
+          <tr><td class="id">S9</td><td>관리자</td><td>대여 · 예약 · 이용 가능 기기 수와 오늘의 대여 · 결제 현황</td><td>성능</td></tr>
+          <tr><td class="id">S10</td><td>학생</td><td>고장 · 방전 · 분실 신고 → 예약 취소 · 전액 환불 · 지도에서 숨김</td><td>결제 일관성 · 사용편의성</td></tr>
+          <tr><td class="id">S11</td><td>관리자</td><td>최대 이용 2시간을 넘긴 이용의 강제 종료 · 기기 위치 지정</td><td>요금 정확성</td></tr>
+          <tr><td class="id">S12</td><td>학생</td><td>미납 때문에 막힌 예약 → 미납 결제 후 다시 예약</td><td>결제 일관성</td></tr>
+          <tr><td class="id">S13</td><td>관리자</td><td>자동으로 해소되지 않은 결제 불일치를 확인 · 처리</td><td>결제 일관성</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · arch-story.md 3절 · 색 띠 = 핵심 거래 흐름 S3~S6</span><span class="pg"></span></div>
+  <style>.slide tr.core td:first-child{box-shadow:inset 6px 0 0 var(--sec)}.slide tr.core td{background:#F2F8FC}</style>
+  <aside class="notes">S3에서 S6까지가 예약, 이용 시작, 반납, 자동 만료로 이어지는 핵심 거래입니다. 품질 속성 열에서 일관성이 가장 자주 나오고, 이것이 다음 장의 P0 선정으로 이어집니다.</aside>
+</section>
+
+<section class="slide" data-sec="1">
+  <div class="label"><span class="no">01</span>아키텍처 스토리</div>
+  <h1>가정사항</h1>
+  <p class="sub">확인되지 않았으나 설계에 반영한 전제 — 구현을 마친 시점의 상태</p>
+  <div class="body">
+    <div class="panel" style="padding:10px 26px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:80px">ID</th><th>가정</th><th style="width:190px">확인 대상</th><th style="width:520px">구현 종료 시점</th></tr></thead>
+        <tbody>
+          <tr><td class="id">A1</td><td>교내 서버에 외부 접속 가능(학생 LTE · 토스 콜백 · 셔틀 단말), HTTPS 도메인 확보</td><td>전산실</td><td><span class="tag a">미확보</span> 서버 설치 키트까지 준비</td></tr>
+          <tr><td class="id">A2</td><td>학교 SSO 외부 연동 허용, 시연용 테스트 계정</td><td>전산실</td><td><span class="tag a">미확보</span> 시연용 가짜 로그인 화면</td></tr>
+          <tr><td class="id">A3</td><td>토스 테스트 모드 사용, 주문번호로 조회되는 연동 키</td><td>개발자</td><td><span class="tag a">미확보</span> 가짜 결제창 · 테스트 모드 어댑터는 준비</td></tr>
+          <tr><td class="id">A4</td><td>셔틀 단말이 서버로 직접 전송, 주기 10초 미만</td><td>셔틀 운영</td><td><span class="tag a">미확인</span> 단말 시뮬레이터</td></tr>
+          <tr><td class="id">A6</td><td>서버 1대 4코어 · 8GB · 회선 20Mbps, 교내 IP 대역 확인</td><td>전산실</td><td><span class="tag a">미확인</span> 개발 PC에서 부하 측정</td></tr>
+          <tr><td class="id">A7</td><td>피크 동시 접속 약 2천 명(전체 2만 명의 10%)</td><td>운영 후 실측</td><td><span class="tag d">기준값</span> 2천 명 부하 테스트의 기준</td></tr>
+          <tr><td class="id">A8</td><td>휴대폰 GPS 실외 정확도 약 10m</td><td>시연 중</td><td><span class="tag d">대체</span> 가상 캠퍼스 지도 · 미측정</td></tr>
+          <tr><td class="id">A14</td><td>300m 떨어진 기기까지 5분 안 도보 이동</td><td>시연 중</td><td><span class="tag d">조정 가능</span> 예약 유지 시간은 규칙 파일 값</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">외부 전제가 하나도 준비되지 않은 상태에서 전 흐름 시연 — 대역 연동(AD-T001)의 결과</div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  대역 — 외부 서비스 대신 쓰는 시연 · 테스트용 가짜 구현 · 근거 arch-story.md 4절 · implementation-plan.md 2.2절</span><span class="pg"></span></div>
+  <aside class="notes">⑤ 단계를 시작할 때 서버와 도메인, SSO, 토스 키, 지도 키가 하나도 준비되지 않았습니다. 그래도 시연과 리허설을 끝까지 할 수 있었던 것은 Stage 4에서 시연용 로그인과 결제 화면을 설계에 넣었기 때문입니다.</aside>
+</section>
+
+<!-- ═════════════ 02 아키텍처 드라이버 ═════════════ -->
+<section class="slide" data-sec="2">
+  <div class="label"><span class="no">02</span>아키텍처 드라이버</div>
+  <h1>드라이버 도출 기준</h1>
+  <p class="sub">시나리오 → 피처 → 드라이버 — 아키텍처를 바꾸는 요구사항만 선별</p>
+  <div class="body">
+    <div class="row grow" style="gap:40px">
+      <div class="col" style="width:930px;gap:14px">
+        <div class="fn" style="width:100%"><span class="num">13</span><div><b>시나리오</b><em>S1~S13 · 아키텍처 스토리</em></div></div>
+        <div class="fn" style="width:92%"><span class="num">35</span><div><b>피처</b><em>시연 대상 32 · F08 · F13 · F17은 Phase 2</em></div></div>
+        <div class="fn" style="width:84%"><span class="num">41</span><div><b>드라이버</b><em>기능 8 · 품질 속성 20 · 제약 13</em></div></div>
+        <div class="fn hot" style="width:76%"><span class="num">4</span><div><b>품질 속성 P0</b><em>후보 비교 · 트레이드오프의 기준</em></div></div>
+      </div>
+      <div class="col grow" style="gap:20px">
+        <div class="panel" style="border-left:10px solid var(--sec)">
+          <div class="qh">드라이버 판별 질문</div>
+          <div class="q">이 요구사항이 없다면 아키텍처가 달라졌을까?</div>
+          <div class="qa">Yes → 드라이버 · No → 조회 · 등록 · 화면 표시 수준</div>
+        </div>
+        <div class="panel">
+          <div class="qh">P0 판단 기준</div>
+          <ul class="list tight">
+            <li>미달이면 시연 실패, 또는 실서비스 전환 때 구조 재작성</li>
+            <li>후보 비교에서 실제 차이를 만드는 것</li>
+            <li>어떤 후보든 충족하는 기본선은 제약으로 이동 — 예: SSO · HTTPS<span class="nw">(AD-CON012)</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  P0 · P1 · P2 — 품질 속성 우선순위 · MVP · Phase 2 — 기능 출시 시점(P0와 별개의 축)</span><span class="pg"></span></div>
+  <style>
+    .fn{display:flex;align-items:center;gap:28px;background:#fff;border-left:10px solid var(--sec);padding:20px 28px;border-radius:0 12px 12px 0;height:150px}
+    .fn .num{font-size:72px;width:120px;color:var(--sec);text-align:right}
+    .fn b{display:block;font-size:30px;font-weight:800}
+    .fn em{font-style:normal;font-size:22px;color:var(--ink2);font-weight:650}
+    .fn.hot{background:var(--navy);color:#fff}.fn.hot .num{color:#9CCBFF}.fn.hot em{color:#C9D4E1}
+    .qh{font-size:21px;font-weight:800;color:var(--sec);margin-bottom:8px}
+    .q{font-size:32px;font-weight:800;line-height:1.32}
+    .qa{font-size:22px;color:var(--ink2);margin-top:10px}
+  </style>
+  <aside class="notes">피처 35개를 그대로 설계 입력으로 쓰지 않고, 이 요구사항이 없으면 아키텍처가 달라지는지로 걸렀습니다. P0는 처음 7개였다가 재검토에서 4개로 줄었고, SSO와 HTTPS처럼 어떤 후보든 지켜야 하는 것은 제약으로 옮겼습니다.</aside>
+</section>
+
+<section class="slide" data-sec="2">
+  <div class="label"><span class="no">02</span>아키텍처 드라이버</div>
+  <h1>기능 드라이버</h1>
+  <p class="sub">해법이 아닌 What 언어로 기술 — 우선순위는 모두 MVP</p>
+  <div class="body">
+    <div class="panel" style="padding:10px 26px">
+      <table class="t roomy">
+        <thead><tr><th style="width:130px">ID</th><th style="width:760px">요구사항</th><th>아키텍처 관심사</th></tr></thead>
+        <tbody>
+          <tr><td class="id">AD-F001</td><td>셔틀 위치는 새로고침 없이 자동 갱신, 수신 끊김도 자동 표시</td><td>외부 위치 → 열린 화면 전달 경로, 끊김 감지</td></tr>
+          <tr><td class="id">AD-F002</td><td>동시에 시도해도 한 기기는 한 명만, 한 학생은 한 대만 예약 · 이용</td><td>기기 상태 전이의 동시성 제어 — 기기 · 학생 양쪽</td></tr>
+          <tr><td class="id">AD-F003</td><td>예약 만료 · 결제 시간 초과 · 최대 이용 초과 · 위치정보 파기를 시간 경과로 자동 처리</td><td>요청 없이 시간에 따라 움직이는 처리 네 가지</td></tr>
+          <tr><td class="id">AD-F004</td><td>결제는 외부 위임, 결제와 대여 상태는 늘 일치 · 자동 보정, 미납은 나중에 결제</td><td>외부 결제와 내부 상태의 일관성 · 보상</td></tr>
+          <tr><td class="id">AD-F005</td><td>별도 가입 없이 학교 계정으로 인증, 학생 · 관리자 권한 구분</td><td>인증 위임, 역할별 접근 경계</td></tr>
+          <tr><td class="id">AD-F006</td><td>개인정보 · 위치정보 접근을 빠짐없이 자동 기록, 사고 시 영향 범위 추적</td><td>모든 기능에 걸친 감사 기록</td></tr>
+          <tr><td class="id">AD-F007</td><td>QR 스캔과 위치 확인이 앱 설치 없이 휴대폰 브라우저에서 동작</td><td>브라우저 카메라 · 위치 접근을 위한 HTTPS</td></tr>
+          <tr><td class="id">AD-F008</td><td>요금 · 시간 규칙은 파일 변경만으로 반영, 진행 중인 건은 예약 당시 규칙</td><td>규칙을 코드 밖에 두고 실행 중 재적용, 예약마다 보존</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">기능 드라이버마다 구조 결정 — F002 → DB 고유 제약 · F004 → 결제 장부와 대사 · F008 → 예약마다 규칙 복사</div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture-drivers.md 1절</span><span class="pg"></span></div>
+  <aside class="notes">기능 드라이버 여덟 개는 모두 구조에 흔적을 남깁니다. 예를 들어 F002는 DB 고유 제약, F004는 결제 장부와 대사, F008은 예약마다 규칙을 복사해 두는 구조로 이어졌습니다.</aside>
+</section>
+
+<section class="slide" data-sec="2">
+  <div class="label"><span class="no">02</span>아키텍처 드라이버</div>
+  <h1>품질 속성 우선순위</h1>
+  <p class="sub">P0 4개 · P1 14개 · P2 2개 — 측정 가능한 기준으로 기술</p>
+  <div class="body">
+    <div class="p0grid">
+      <div class="p0"><div class="ph0"><span class="tag p">P0</span><b>AD-I001</b> 정합성</div><div class="pm">같은 기기 동시 100건 → 성공 정확히 1건</div><div class="pd">한 학생이 여러 기기를 동시에 시도해도 1건 · 이중 예약 0건</div></div>
+      <div class="p0"><div class="ph0"><span class="tag p">P0</span><b>AD-I002</b> 정합성</div><div class="pm">결제 응답 유실에도 5분 안 자동 일치</div><div class="pd">이중 결제 0건 · 미해소 건 100% 관리자 화면 · 미납은 정상 상태</div></div>
+      <div class="p0"><div class="ph0"><span class="tag p">P0</span><b>AD-P001</b> 성능</div><div class="pm">피크 2천 명, 주변 조회 95% 1초 이내</div><div class="pd">요청 처리 시점에 외부 호출 없음</div></div>
+      <div class="p0"><div class="ph0"><span class="tag p">P0</span><b>AD-T001</b> 테스트용이성</div><div class="pm">외부 연동 없이 S1~S6 · S10~S12 재현</div><div class="pd">결제 유실 · 동시 예약을 테스트로 재현 · 3분 · 5분 · 2시간 대기 없이</div></div>
+    </div>
+    <div class="panel" style="padding:16px 26px">
+      <div class="p1"><span class="tag d">P1</span><span class="nw">I003 시간 초과 1분 내 처리</span> · <span class="nw">I004 요금 계산 오류 0건</span> · <span class="nw">P002 셔틀 10초 반영</span> · <span class="nw">P003 QR 2초</span> · <span class="nw">P005 예약 3초</span> · <span class="nw">M001 AWS 이전 코드 0줄</span> · <span class="nw">M003 규칙 1분 반영</span> · <span class="nw">A001 월 99.5%</span> · <span class="nw">A002 외부 장애 격리</span> · <span class="nw">S003 접근 기록 누락 0</span> · <span class="nw">S004 72시간 내 영향 학생 산출</span> · <span class="nw">S005 위치 동의 · 파기</span> · <span class="nw">U001 QR 3단계</span> · <span class="nw">U002 목록 10초</span></div>
+      <div class="p1" style="margin-top:8px"><span class="tag d">P2</span>P004 대시보드 3초 · M002 연동 업체 교체</div>
+    </div>
+    <div class="band">트레이드오프 원칙 — <span class="k">정합성 &gt; 피크 응답 속도</span> · 충돌은 쓰기 경로에서만, 조회 목표는 유지</div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture-drivers.md 2절 · 4절</span><span class="pg"></span></div>
+  <style>
+    .p0grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+    .p0{background:#fff;border-left:10px solid var(--plum);padding:28px 30px;border-radius:0 12px 12px 0}
+    .ph0{display:flex;gap:12px;align-items:center;font-size:21px;font-weight:700;color:var(--ink2)}
+    .ph0 b{color:var(--ink);font-size:22px;font-weight:800}
+    .pm{font-size:33px;font-weight:800;line-height:1.3;margin-top:8px}
+    .pd{font-size:21px;color:var(--ink2);margin-top:4px}
+    .p1{font-size:22px;line-height:1.6}.p1 .tag{margin-right:12px}
+  </style>
+  <aside class="notes">P0 네 개 중 세 개는 정합성과 테스트용이성입니다. AD-P001은 핵심 문제인 빨리 찾기의 체감 품질이라 사용자 결정으로 P0에 남겼습니다. 두 품질이 부딪히면 정합성을 먼저 지키되, 충돌은 쓰기 경로에서만 생기도록 설계합니다.</aside>
+</section>
+
+<section class="slide" data-sec="2">
+  <div class="label"><span class="no">02</span>아키텍처 드라이버</div>
+  <h1>제약사항</h1>
+  <p class="sub">AD-CON001~013 — 트레이드오프 대상이 아닌 고정 조건</p>
+  <div class="body">
+    <div class="panel" style="padding:10px 26px">
+      <table class="t roomy">
+        <thead><tr><th style="width:200px">유형</th><th style="width:640px">제약</th><th>아키텍처 영향</th></tr></thead>
+        <tbody>
+          <tr><td class="b">팀 · 일정<br><span class="tag d">CON001 · 002</span></td><td>개발 1명 + 코딩 에이전트, 서버 운영 겸임 · 개발 4주, 결과물은 시연 MVP</td><td>운영할 구성 요소 최소화 — 메시지 브로커 · 다수 서비스 배제, 대역 연동 필수</td></tr>
+          <tr><td class="b">인프라 · 플랫폼<br><span class="tag d">CON003 · 004</span></td><td>교내 서버 1대 → 이후 AWS · 모바일 웹과 관리자 웹만</td><td>환경 무관 패키징 · 카메라 · 위치 접근을 위한 HTTPS</td></tr>
+          <tr><td class="b">연동 · 기기<br><span class="tag d">CON005 · 006</span></td><td>SSO · 토스 · 네이버 지도 · 셔틀 단말로 고정 · 기기는 통신 없음(QR + 수동 잠금)</td><td>연동마다 경계와 대역 · 기기 정보는 반납 · 신고 · 관리자 입력으로만</td></tr>
+          <tr><td class="b">결제<br><span class="tag d">CON010</span></td><td>카드 정보는 토스 위임 · 결제마다 학생 인증, 임의 청구 불가</td><td>내부 장부와 외부 결제 대조 · 미납 저장 후 학생 결제 대기</td></tr>
+          <tr><td class="b">법규<br><span class="tag d">CON007 · 008 · 009 · 013</span></td><td>유출 72시간 신고 · 접속기록 1년 · 위치정보 동의 · 기록 · 킥보드 면허</td><td>감사 기록 구조 · 위치 수신 지점 최소화(반납 1곳) · 면허 확인 기록</td></tr>
+          <tr><td class="b">보안 기본선<br><span class="tag d">CON012</span></td><td>SSO 외 인증 없음 · 본인 예약만 조작 · 관리자는 교내망만 · 전 구간 HTTPS · 실서비스 모드 대역 금지</td><td>인증 위임 경계 · 본인 소유 검사 지점 · 시작 차단</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture-drivers.md 3절 · CON011(시연은 테스트 계정)은 법규 운영 부담을 낮추는 조건</span><span class="pg"></span></div>
+  <aside class="notes">1인 개발과 4주 일정이 가장 강한 제약입니다. 운영할 구성 요소 수가 곧 위험이라서, 메시지 브로커나 여러 서비스로 나누는 후보는 처음부터 배제됐습니다.</aside>
+</section>
+
+<!-- ═════════════ 03 아키텍처 스타일과 뷰 ═════════════ -->
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>Mixed Architecture</h1>
+  <p class="sub">설계 관심사 C1~C9마다 후보를 비교해 선택 — 하나의 스타일이 아닌 조합</p>
+  <div class="body" style="gap:16px">
+    <div class="panel" style="padding:8px 26px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:250px">설계 관심사</th><th>선택</th><th style="width:250px">근거 ASR</th></tr></thead>
+        <tbody>
+          <tr><td class="b">C1 배포 단위</td><td>모듈러 모놀리스 — 실행 1개, 내부 도메인 모듈 8개</td><td>CON001 · 002 · 003</td></tr>
+          <tr><td class="b">C2 내부 구조 · 연동</td><td>경량 Hexagonal — 포트 5개, 실제 + 대역 어댑터, 시연용 로그인 · 결제 화면</td><td><b>T001</b> · A002 · M002</td></tr>
+          <tr><td class="b">C3 기기 상태 일관성</td><td>DB가 유일한 판정자 — 고유 제약(기기마다 1건 · 학생마다 1건), 조건부 갱신</td><td><b>I001</b> · F002</td></tr>
+          <tr><td class="b">C4 외부 결제 일관성</td><td>결제 장부 + 1분 대사(승인 요청 60초 뒤부터), 멱등키, 웹훅은 확인 신호</td><td><b>I002</b> · A002 · CON010</td></tr>
+          <tr><td class="b">C5 읽기 경로</td><td>메모리 스냅샷을 2초마다 재생성, 반경 300m 필터는 브라우저</td><td><b>P001</b> · CON009</td></tr>
+          <tr><td class="b">C6 시간 기반 처리</td><td>저장 시 만료 예약 먼저 정리 + 1분 주기 정리</td><td>F003 · I003</td></tr>
+          <tr><td class="b">C7 화면 자동 갱신</td><td>기기 · 셔틀 5초 통합 폴링, 화면이 보일 때만</td><td>F001 · P002 · U002</td></tr>
+          <tr><td class="b">C8 감사 기록</td><td>공통 경계 자동 기록, 관리자 화면은 교내망에서만</td><td>F006 · CON008</td></tr>
+          <tr><td class="b">C9 운영 규칙 적용</td><td>30초마다 재읽기 + 허용 범위 검사 + 예약마다 당시 값 복사 + DB 저장</td><td>F008 · M003 · I004</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">모놀리스 1개 · 외부 경계만 Hexagonal · 판정은 DB · 결제는 장부와 대사 · 조회는 메모리 · 규칙은 파일</div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  Hexagonal — 외부 연동을 포트(인터페이스) 뒤에 두는 구조 · 대사 — 내부 장부와 토스 기록 대조 · 멱등키 — 같은 요청의 중복 처리 방지 키 · 굵은 글씨 = P0</span><span class="pg"></span></div>
+  <aside class="notes">C1부터 C5까지는 P0와 강한 제약이 요구하는 주 결정이고, C6부터 C9까지는 기능 드라이버가 요구하는 보조 결정입니다. 관심사마다 후보를 비교해 고른 결과가 이 조합입니다.</aside>
+</section>
+
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>설계 원칙</h1>
+  <p class="sub">구현이 지켜야 할 16개 — 에이전트 지침(CLAUDE.md)에 그대로 옮김</p>
+  <div class="body">
+    <div class="pgrid">
+      <div class="panel pg4"><div class="pgh">판정과 순서 <span class="tag p">I001</span></div>
+        <ol><li value="1">판정은 DB, 조회는 스냅샷</li><li value="2">기기 선점 → 결제 순서</li><li value="3">기기 상태와 결제 상태는 별개 상태 머신</li><li value="12">예약 트랜잭션 안에서 외부 호출 금지, 만료 예약 먼저 정리</li></ol></div>
+      <div class="panel pg4"><div class="pgh">결제 <span class="tag p">I002</span></div>
+        <ol><li value="5">토스 호출 전 장부에 먼저 기록</li><li value="8">낼 돈 1건에 진행 중 결제 시도 1개</li><li value="9">승인 요청 전 예약 유효 확인</li><li value="13">승인 금액은 장부 값 — 브라우저 값 금지</li><li value="14">승인 · 환불에 멱등키, 웹훅은 신호로만</li></ol></div>
+      <div class="panel pg4"><div class="pgh">외부 경계 <span class="tag p">T001</span></div>
+        <ol><li value="6">외부 연동은 포트 뒤에만 — 도메인은 SDK 직접 호출 금지</li><li value="7">개인정보 · 위치정보 접근은 감사 경계 통과</li><li value="16">실서비스 모드에서 대역이 하나라도 켜져 있으면 시작 거부</li></ol></div>
+      <div class="panel pg4"><div class="pgh">조회와 규칙 <span class="tag p">P001</span> <span class="tag i">M003</span></div>
+        <ol><li value="4">조회 처리 중 DB · 외부 호출 금지</li><li value="15">조회가 대여 · 셔틀을 읽음 — 역방향 없음</li><li value="10">요금 · 시간 값을 코드에 적지 않음</li><li value="11">규칙은 검사 → DB 저장 → 적용</li></ol></div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture.md 3절 설계 원칙 · 번호는 원문 번호</span><span class="pg"></span></div>
+  <style>
+    .pgrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;flex:1}
+    .pg4{padding:20px 28px}
+    .pgh{font-size:26px;font-weight:800;display:flex;gap:10px;align-items:center;border-bottom:3px solid var(--sec);padding-bottom:8px;margin-bottom:6px}
+    .pg4 ol{margin:0;padding-left:46px}
+    .pg4 li{font-size:23px;padding:6px 0;line-height:1.38}
+    .pg4 li::marker{font-family:var(--mono);font-weight:700;color:var(--sec)}
+  </style>
+  <aside class="notes">설계 원칙 16개를 네 묶음으로 나눴습니다. 이 문장들은 CLAUDE.md의 아키텍처 준수 원칙으로 거의 그대로 옮겨져, 코딩 에이전트가 매 작업에서 읽는 지침이 됐습니다.</aside>
+</section>
+
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>Module 뷰</h1>
+  <p class="sub">Level 1 — 그룹 경계와 의존 방향 · 기준 그림은 Level 2(모듈 8개)</p>
+  <div class="body">
+    <div class="row grow" style="gap:40px">
+      <div class="col" style="width:1100px;gap:0">
+        <div class="row" style="gap:20px">
+          <div class="col grow" style="gap:0"><div class="node">클라이언트<small>학생 모바일 웹 · 관리자 웹</small></div><div class="down" style="height:46px"></div></div>
+          <div class="col" style="width:250px;gap:0"><div class="node ext">셔틀 GPS 단말<small>위치 전송</small></div><div class="down" style="height:46px"></div></div>
+          <div class="col" style="width:250px;gap:0"><div class="node ext">토스페이먼츠<small>웹훅</small></div><div class="down" style="height:46px"></div></div>
+        </div>
+        <div class="layer"><b>진입점</b><span>HTTP API · 인증 · 감사 경계 · 외부 수신 · 스케줄러 · 시연용 화면</span></div>
+        <div class="down" style="height:46px"></div>
+        <div class="dom">
+          <div class="domh">도메인 모듈</div>
+          <div class="flow" style="align-items:stretch">
+            <div class="node" style="width:250px">관리<small>기기 · 강제 종료 · 대시보드</small></div>
+            <div class="conn"></div>
+            <div class="node" style="width:260px">위치 정보<small>셔틀 · 조회 스냅샷</small></div>
+            <div class="conn"></div>
+            <div class="node hl" style="width:330px">핵심 거래<small>대여 · 결제 · 이용자 — P0 I001 · I002</small></div>
+          </div>
+          <div class="common">공통 — 감사 · 운영 규칙 · 모든 그룹이 사용, 다른 그룹에 의존하지 않음</div>
+        </div>
+        <div class="down" style="height:46px"><span>포트로만 의존</span></div>
+        <div class="layer bnd"><b>외부 연동 경계</b><span>포트 5개(인증 · 결제 · 저장소 · 시계 · 운영 규칙) · 어댑터 실제 + 대역</span></div>
+        <div class="extline">→ 학교 SSO · 토스페이먼츠 · PostgreSQL · 운영 규칙 파일</div>
+      </div>
+      <div class="panel grow" style="padding:20px 26px">
+        <div class="hd" style="font-size:25px">의존 규칙 <small>make arch 자동 검사</small></div>
+        <ol class="rules">
+          <li>도메인은 포트에만 의존 — 어댑터 · SDK 직접 참조 금지</li>
+          <li>어댑터는 도메인 참조 금지</li>
+          <li>순환 금지, 결제 → 대여는 인터페이스(RentalGate)로만</li>
+          <li>기기 상태 변경은 대여 모듈만</li>
+          <li>관리 모듈 진입은 감사 경계로만</li>
+          <li>그룹 방향 관리 → 위치 정보 → 핵심 거래, 공통은 역의존 없음</li>
+          <li>요금 계산은 대여만, 규칙 포트는 운영 규칙 모듈만</li>
+          <li>시연용 화면은 대역 어댑터만 참조</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture.md 5절 · 관리 → 핵심 거래 직접 의존도 허용</span><span class="pg"></span></div>
+  <style>
+    .layer{background:#fff;border:3px solid var(--ink2);border-radius:12px;padding:12px 22px;display:flex;gap:20px;align-items:baseline;min-height:66px}
+    .layer b{font-size:25px;font-weight:800;white-space:nowrap}.layer span{font-size:21px;color:var(--ink2)}
+    .layer.bnd{border-color:var(--sec);background:#F1F8F9}
+    .dom{background:#E9EEF2;border-radius:12px;padding:12px 22px 16px}
+    .domh{font-size:22px;font-weight:800;color:var(--ink2);margin-bottom:8px}
+    .dom .conn{min-width:60px}
+    .common{margin-top:12px;border:3px dashed var(--ink2);border-radius:10px;background:#fff;padding:9px 18px;font-size:20px;font-weight:700}
+    .extline{font-size:20px;color:var(--ink2);margin-top:10px;padding-left:4px}
+    ol.rules{margin:8px 0 0;padding-left:34px}
+    ol.rules li{font-size:21px;padding:8px 0;border-bottom:2px solid #DCE2E7;line-height:1.36}
+    ol.rules li:last-child{border-bottom:none}
+    ol.rules li::marker{font-family:var(--mono);font-weight:700;color:var(--sec)}
+  </style>
+  <aside class="notes">그룹 수준의 Module 뷰입니다. 도메인 그룹 사이 의존은 관리에서 위치 정보, 위치 정보에서 핵심 거래로 한 방향만 흐르고, 공통은 누구나 쓰지만 아무에게도 의존하지 않습니다. 오른쪽 여덟 규칙을 tools/archcheck가 import 관계와 대조합니다.</aside>
+</section>
+
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>C&amp;C 뷰</h1>
+  <p class="sub">런타임 컴포넌트와 커넥터 — 품질 목표별 경로 넷</p>
+  <div class="body" style="gap:14px">
+    <div class="lane"><div class="lh"><b>조회</b><span class="tag p">P001</span><span class="tag d">U002</span></div>
+      <div class="lr">
+        <div class="flow"><div class="node">브라우저<small>피크 2천 명</small></div><div class="conn"><span>HTTPS 5초 폴링 · 보일 때만</span></div><div class="node">진입점</div><div class="conn"><span>메모리 읽기만</span></div><div class="node hl">조회 스냅샷<small>DB · 외부 호출 없음</small></div><div class="conn rev"><span>타이머 2초 · 대여 · 셔틀 읽기</span></div><div class="node">스케줄러</div></div>
+      </div></div>
+    <div class="lane"><div class="lh"><b>예약</b><span class="tag p">I001</span></div>
+      <div class="lr">
+        <div class="flow"><div class="node">브라우저</div><div class="conn"><span>HTTPS 요청-응답</span></div><div class="node">진입점 · 인증</div><div class="conn"><span>인프로세스 호출</span></div><div class="node">대여 서비스</div><div class="conn"><span>SQL 트랜잭션 · 고유 제약 · 조건부 갱신</span></div><div class="node db hl">PostgreSQL</div></div>
+      </div></div>
+    <div class="lane"><div class="lh"><b>결제</b><span class="tag p">I002</span></div>
+      <div class="lr">
+        <div class="flow"><div class="node" style="width:180px">결제 서비스<small>장부에 먼저 기록</small></div><div class="conn"><span>HTTPS 승인 · 멱등키 · 최대 60초</span></div><div class="node ext" style="width:170px">토스페이먼츠</div><div class="conn"><span>웹훅 — 확인 신호만</span></div><div class="node" style="width:190px">진입점 → 결제</div></div>
+        <div class="flow"><div class="node" style="width:180px">스케줄러<small>타이머 1분</small></div><div class="conn"><span>60초 지난 '요청됨' 대사 조회</span></div><div class="node ext" style="width:170px">토스페이먼츠</div><div class="conn"><span>조회 결과로만 확정</span></div><div class="node hl" style="width:190px">결제 → 대여 통지</div></div>
+      </div></div>
+    <div class="lane"><div class="lh"><b>규칙</b><span class="tag i">M003</span></div>
+      <div class="lr">
+        <div class="flow"><div class="node">스케줄러<small>타이머 30초</small></div><div class="conn"><span>다시 읽기</span></div><div class="node hl">운영 규칙 서비스<small>허용 범위 검사</small></div><div class="conn"><span>규칙 포트 · 파일 읽기</span></div><div class="node ext">규칙 파일 TOML</div><div class="conn"><span>통과한 규칙만 저장</span></div><div class="node db">PostgreSQL<small>마지막 정상 규칙</small></div></div>
+      </div></div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  C&amp;C — 실행 중 구성 요소(Component)와 연결(Connector) · 실선 상자 = 프로세스 안 · 점선 = 외부 · 근거 architecture.md 6.1절</span><span class="pg"></span></div>
+  <style>
+    .lane{display:flex;gap:20px;background:#fff;border-radius:12px;padding:14px 22px 14px 0}
+    .lh{width:150px;flex:none;border-left:10px solid var(--sec);padding-left:18px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;justify-content:center}
+    .lh b{font-size:28px;font-weight:800}
+    .lr{flex:1;display:flex;flex-direction:column;gap:12px}
+    .lr .flow{padding-top:26px}
+    .lr .node{font-size:20px;padding:6px 14px;min-height:60px}
+  </style>
+  <aside class="notes">C&amp;C 뷰를 품질 목표별 경로 네 개로 풀었습니다. 조회는 메모리에서만 응답하고 2초마다 다시 만들어지며, 예약은 DB 트랜잭션이 판정하고, 결제는 장부와 1분 대사로 맞추고, 규칙은 30초마다 다시 읽어 검사를 통과한 것만 저장합니다.</aside>
+</section>
+
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>시나리오 A 시퀀스</h1>
+  <p class="sub">예약 경쟁 + 결제 응답 유실 — P0 I001 · I002 · P001이 한 장면에</p>
+  <div class="body">
+    <div class="seq">
+      <div class="st"><div class="sn mono">1</div><div class="stt">동시 예약</div><p>학생 A · B가 같은 킥보드 예약</p><p class="r">DB 고유 제약 — A 선점, B 즉시 실패 안내</p><div class="who">대여 · PostgreSQL</div></div>
+      <div class="st"><div class="sn mono">2</div><div class="stt">결제 인증</div><p>A가 3분 안에 토스 결제창에서 인증</p><p class="r">기기는 A에게 선점된 상태</p><div class="who">브라우저 · 토스</div></div>
+      <div class="st"><div class="sn mono">3</div><div class="stt">장부 → 확인 → 승인</div><p>장부에 '요청됨' 기록 → 예약 유효 확인 → 승인 요청</p><p class="r">멱등키 · 금액은 장부 값</p><div class="who">결제 · 대여 · 토스</div></div>
+      <div class="st bad"><div class="sn mono">4</div><div class="stt">응답 유실</div><p>5초 뒤 '확인 중' 안내, 뒤에서 60초 대기</p><p class="r">기기는 최대 5분 유지</p><div class="who">결제 · 브라우저</div></div>
+      <div class="st"><div class="sn mono">5</div><div class="stt">1분 대사</div><p>60초 지난 '요청됨' 건을 토스에 조회</p><p class="r">승인 확인</p><div class="who">스케줄러 · 결제 · 토스</div></div>
+      <div class="st good"><div class="sn mono">6</div><div class="stt">예약 확정</div><p>대여에 승인 통지 → 예약 확정</p><p class="r">이때부터 5분 유지</p><div class="who">결제 → 대여</div></div>
+    </div>
+    <div class="row" style="gap:20px">
+      <div class="panel grow" style="padding:16px 24px"><b>B의 화면</b> — 2초 재생성 + 5초 폴링, 약 7초 안에 목록에서 사라짐 <span class="tag p">P001</span> <span class="tag d">U002</span></div>
+      <div class="panel grow" style="padding:16px 24px"><b>웹훅</b> — 도착해도 결과는 토스 조회로만 확정 · 가짜 통지에 안전</div>
+    </div>
+    <div class="band">기기 선점 → 장부 → 토스 순서 — 경쟁에서 진 학생의 결제 0건, 유실된 결제도 약 2분 안 확정</div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture.md 6.3절 · 2026-12-10 코드 리뷰 반영으로 3단계 순서 확정(장부 → 대여 → 토스)</span><span class="pg"></span></div>
+  <style>
+    .seq{display:flex;gap:0;background:#fff;border-radius:12px;padding:34px 0;position:relative}
+    .seq::before{content:'';position:absolute;left:40px;right:40px;top:75px;height:6px;background:var(--line)}
+    .st{flex:1;padding:0 22px;border-left:2px solid #DCE2E7;position:relative}
+    .st:first-child{border-left:none}
+    .sn{width:52px;height:52px;border-radius:50%;background:var(--sec);color:#fff;font-size:26px;font-weight:700;display:flex;align-items:center;justify-content:center;position:relative}
+    .st.bad .sn{background:var(--plum)}.st.good .sn{background:var(--green)}
+    .stt{font-size:28px;font-weight:800;margin-top:18px;line-height:1.25}
+    .st p{margin:12px 0 0;font-size:23px;line-height:1.45}
+    .st p.r{font-weight:780;color:var(--sec)}
+    .st.bad p.r{color:var(--plum)}.st.good p.r{color:var(--green)}
+    .who{margin-top:12px;font-size:18px;font-weight:700;color:var(--ink2);border-top:2px solid #DCE2E7;padding-top:8px}
+  </style>
+  <aside class="notes">Stage 3의 기준 시나리오입니다. 결제를 먼저 하지 않고 기기를 먼저 잡기 때문에 경쟁에서 진 학생은 돈을 내지 않습니다. 승인 응답이 사라져도 장부의 '요청됨'을 1분 대사가 찾아 토스에 조회하고 확정합니다. 코드 리뷰에서 3단계의 순서를 장부, 대여 확인, 토스 순으로 바로잡았습니다.</aside>
+</section>
+
+<section class="slide" data-sec="3">
+  <div class="label"><span class="no">03</span>아키텍처 스타일과 뷰</div>
+  <h1>Allocation 뷰</h1>
+  <p class="sub">단일 서버 실행 환경 — 교내 전산실 VM 1대, Docker Compose</p>
+  <div class="body">
+    <div class="row grow" style="gap:32px">
+      <div class="col" style="width:1090px;gap:0">
+        <div class="zone"><div class="zh">인터넷</div>
+          <div class="row" style="gap:14px"><div class="node grow">학생 휴대폰<small>LTE</small></div><div class="node grow">셔틀 GPS 단말<small>위치 푸시</small></div><div class="node ext grow">토스페이먼츠<small>웹훅 · API</small></div><div class="node ext grow">네이버 지도<small>브라우저가 직접</small></div></div></div>
+        <div class="down" style="height:52px"><span>HTTPS 443 인바운드만</span></div>
+        <div class="zone campus"><div class="zh">교내망</div>
+          <div class="fw">전산실 방화벽 — 인터넷에는 443만 개방 <span class="muted" style="font-size:19px">· 교내 와이파이 학생 · 관리자 PC · 개발자 PC(배포 · 규칙 수정) · 학교 SSO</span></div>
+          <div class="vm"><div class="zh">전산실 VM 1대 — 4코어 · 8GB · Docker Compose</div>
+            <div class="flow">
+              <div class="node" style="width:270px">Caddy<small>HTTPS 종단 · 인증서 · 압축 · 관리자 경로는 교내 IP만</small></div>
+              <div class="conn"><span>VM 내부 HTTP</span></div>
+              <div class="node hl" style="width:270px">애플리케이션<small>Go 실행 파일 1개 · React 화면 · 스케줄러</small></div>
+              <div class="conn"><span>VM 내부 연결</span></div>
+              <div class="node db" style="width:240px">PostgreSQL 18<small>외부 비공개 · 데이터 볼륨</small></div>
+            </div>
+            <div class="rulef">운영 규칙 파일 — 패키지 밖에 보관, 폴더로 연결 · 애플리케이션이 30초마다 읽기</div>
+          </div>
+        </div>
+      </div>
+      <div class="panel grow" style="padding:20px 26px">
+        <div class="hd" style="font-size:25px">AWS 이전 시 바뀌는 곳</div>
+        <table class="t sm" style="margin-top:8px">
+          <thead><tr><th>노드</th><th>AWS 이전 후</th></tr></thead>
+          <tbody>
+            <tr><td class="b">방화벽 + Caddy</td><td>로드밸런서 · 보안 그룹, 관리자는 학교 공인 IP만</td></tr>
+            <tr><td class="b">애플리케이션</td><td>같은 패키지 그대로, 설정만</td></tr>
+            <tr><td class="b">규칙 파일</td><td>같은 파일, 위치만 설정</td></tr>
+            <tr><td class="b">PostgreSQL</td><td>관리형 DB로 분리 가능, 접속 설정만</td></tr>
+          </tbody>
+        </table>
+        <div class="zero"><span class="num">0줄</span><span>애플리케이션 코드 변경 — AD-M001</span></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · architecture.md 7절 · 방화벽 인바운드 세 종류의 개방 여부가 가정 A1의 확인 대상</span><span class="pg"></span></div>
+  <style>
+    .zone{border:3px solid var(--ink2);border-radius:14px;padding:14px 20px 18px;background:#fff}
+    .zone.campus{background:#EEF3F6}
+    .zh{font-size:21px;font-weight:800;color:var(--ink2);margin-bottom:10px}
+    .fw{background:#fff;border:3px solid var(--ink2);border-radius:10px;padding:10px 18px;font-size:21px;font-weight:760;margin-bottom:14px}
+    .vm{border:3px solid var(--sec);border-radius:12px;background:#fff;padding:14px 18px}
+    .vm .flow{padding-top:22px}
+    .vm .node{font-size:21px}
+    .rulef{margin-top:14px;border:3px dashed var(--ink2);border-radius:10px;padding:9px 16px;font-size:20px;font-weight:700}
+    .zero{display:flex;align-items:baseline;gap:16px;margin-top:22px;border-top:3px solid var(--ink);padding-top:14px}
+    .zero .num{font-size:52px;color:var(--green)}.zero span:last-child{font-size:22px;font-weight:750}
+  </style>
+  <aside class="notes">서버 한 대에 Caddy, 애플리케이션, PostgreSQL을 Docker Compose로 올립니다. 인터넷 쪽으로는 443 하나만 엽니다. AWS로 옮길 때는 노드의 위치만 바뀌고 애플리케이션 코드는 바뀌지 않는 것이 목표입니다.</aside>
+</section>
+
+<!-- ═════════════ 04 아키텍처 검증 ═════════════ -->
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>유틸리티 트리</h1>
+  <p class="sub">품질 속성 20개를 (비즈니스 중요성, 구현 난이도)로 평가 — 경량 ATAM</p>
+  <div class="body">
+    <div class="row grow" style="gap:40px">
+      <div class="ut" style="width:1080px">
+        <div class="ua"><div class="an">정합성</div><div class="lv">
+          <div class="lf hh">AD-I001 한 기기는 한 명만, 한 학생은 한 대만<i>(H, H)</i></div>
+          <div class="lf hh">AD-I002 결제와 대여 상태 일치<i>(H, H)</i></div>
+          <div class="lf">AD-I004 요금 정확히 계산<i>(H, L)</i></div>
+          <div class="lf">AD-I003 시간 초과 1분 안에 처리<i>(M, M)</i></div></div></div>
+        <div class="ua"><div class="an">성능</div><div class="lv">
+          <div class="lf hm">AD-P001 주변 조회 95% 1초 이내<i>(H, M)</i></div>
+          <div class="lf">AD-P002 셔틀 위치 10초 안 반영<i>(M, M)</i></div>
+          <div class="lf">AD-P005 예약 응답 3초 이내<i>(M, M)</i></div>
+          <div class="lf">AD-P003 QR 이용 시작 2초 이내<i>(M, L)</i></div>
+          <div class="lf">AD-P004 대시보드 3초 이내<i>(L, L)</i></div></div></div>
+        <div class="ua"><div class="an">테스트용이성</div><div class="lv">
+          <div class="lf hm">AD-T001 가짜 연동으로 전체 흐름 재현<i>(H, M)</i></div></div></div>
+        <div class="ua"><div class="an">변경용이성</div><div class="lv">
+          <div class="lf hm">AD-M003 파일 변경만으로 규칙 반영<i>(H, M)</i></div>
+          <div class="lf">AD-M001 코드 수정 없이 AWS 이전<i>(M, M)</i></div>
+          <div class="lf">AD-M002 연동 모듈만 교체<i>(L, L)</i></div></div></div>
+        <div class="ua"><div class="an">가용성</div><div class="lv">
+          <div class="lf">AD-A001 월 99.5% 가동 · AD-A002 외부 장애 격리<i>(M, M)</i></div></div></div>
+        <div class="ua"><div class="an">보안</div><div class="lv">
+          <div class="lf">AD-S003 접근 기록 누락 0 · AD-S005 동의 · 보관 기간<i>(M, M)</i></div>
+          <div class="lf">AD-S004 유출 시 영향받은 학생 산출<i>(M, L)</i></div></div></div>
+        <div class="ua"><div class="an">사용편의성</div><div class="lv">
+          <div class="lf">AD-U001 QR부터 3단계 · AD-U002 목록 10초 반영<i>(M, L)</i></div></div></div>
+      </div>
+      <div class="panel grow" style="padding:20px 26px">
+        <div class="hd" style="font-size:25px">Top 시나리오</div>
+        <ol class="top5">
+          <li><b>AD-I001</b> 정합성 <span class="tag p">H, H</span><br><span class="muted">이중 예약이면 핵심 거래 붕괴</span></li>
+          <li><b>AD-I002</b> 정합성 <span class="tag p">H, H</span><br><span class="muted">돈과 대여의 불일치 → 신뢰 상실</span></li>
+          <li><b>AD-P001</b> 성능 <span class="tag a">H, M</span><br><span class="muted">"빨리 찾기"의 체감 품질</span></li>
+          <li><b>AD-T001</b> 테스트용이성 <span class="tag a">H, M</span><br><span class="muted">외부 승인 지연에도 시연</span></li>
+          <li><b>AD-M003</b> 변경용이성 <span class="tag a">H, M</span><br><span class="muted">요금 변경 빈번 · I004 함께 분석</span></li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  ATAM — 시나리오로 품질 목표 달성을 검토하는 아키텍처 평가 방법 · H 높음 · M 중간 · L 낮음</span><span class="pg"></span></div>
+  <style>
+    .ut{display:flex;flex-direction:column;gap:6px}
+    .ua{display:flex;gap:0;align-items:stretch;background:#fff;border-radius:10px}
+    .an{width:190px;flex:none;font-size:22px;font-weight:800;padding:8px 18px;border-left:10px solid var(--sec);display:flex;align-items:center;border-right:3px solid var(--line2)}
+    .lv{flex:1;padding:4px 10px}
+    .lf{font-size:20px;font-weight:650;padding:3px 12px;margin:1px 0;border-radius:6px;display:flex;justify-content:space-between;gap:12px;line-height:1.33}
+    .lf i{font-style:normal;font-family:var(--mono);font-size:18px;font-weight:700;color:var(--ink2);white-space:nowrap}
+    .lf.hh{background:var(--plum-t);font-weight:800}.lf.hh i{color:var(--plum)}
+    .lf.hm{background:var(--amber-t);font-weight:800}.lf.hm i{color:var(--amber)}
+    ol.top5{margin:6px 0 0;padding-left:36px}
+    ol.top5 li{font-size:22px;padding:9px 0;border-bottom:2px solid #DCE2E7;line-height:1.4}
+    ol.top5 li:last-child{border-bottom:none}
+    ol.top5 li::marker{font-family:var(--mono);font-weight:700;color:var(--sec)}
+    ol.top5 .muted{font-size:20px}
+  </style>
+  <aside class="notes">스무 개 품질 속성 중 비즈니스 중요성이 높은 다섯 개를 Top 시나리오로 골랐습니다. 자주색 두 개는 중요성과 난이도가 모두 높고, 주황색 세 개는 중요성은 높고 난이도는 중간입니다.</aside>
+</section>
+
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>시나리오별 전술 선택</h1>
+  <p class="sub">대안 비교에 '지금 그대로(선투자 0)'를 항상 포함 — 찾은 빈틈마다 전술 1개 채택</p>
+  <div class="body" style="gap:16px">
+    <div class="panel" style="padding:8px 24px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:120px">ASR</th><th style="width:420px">찾은 빈틈</th><th style="width:400px">선택 전술</th><th style="width:330px">탈락 대안</th><th>감수한 것</th></tr></thead>
+        <tbody>
+          <tr><td class="id">AD-I001</td><td>한 학생이 두 기기로 서로 다른 기기를 동시 예약하면 둘 다 성공</td><td class="b">DB 조건부 고유 제약 — 기기마다 1건 · 학생마다 1건</td><td>조건부 갱신만 · 행 잠금 · 최고 격리 수준</td><td>DB 종류 제한</td></tr>
+          <tr><td class="id">AD-I002</td><td>토스 권장 60초 전 대사 시 처리 중 결제를 실패로 오판 · 인증만 된 결제 처리 없음</td><td class="b">5초 뒤 안내 + 뒤에서 60초 대기 · 멱등키 · 60초 뒤 대사</td><td>60초 다 기다리기 · 10초에 끊기</td><td>확인 1분 → 약 2분</td></tr>
+          <tr><td class="id">AD-P001</td><td>변경 알림을 하나라도 빠뜨리면 빌려 간 기기가 계속 보임</td><td class="b">2초마다 목록 새로 만들기 · 보일 때만 폴링</td><td>변경 알림 · 알림 + 1분 보정</td><td>최대 약 7초 늦게 보임</td></tr>
+          <tr><td class="id">AD-T001</td><td>로그인 · 결제창은 외부가 보여 주는 화면 — 서버 대역만으로는 시연 불가</td><td class="b">시연용 로그인 · 결제 화면</td><td>서버 안만 대역 · 가짜 외부 서버</td><td>화면 2개 작성</td></tr>
+          <tr><td class="id">AD-M003</td><td>규칙이 반영됐는지 운영 담당자가 확인할 수단 없음</td><td class="b">허용 범위 검사 · 현재 규칙과 반영 시각 표시</td><td>형식만 검사 · 변동 폭 검사 · 승인 후 적용</td><td>오타 한 항목이 다른 변경까지 지연</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">정확성은 양보하지 않고 늦게 보이는 것만 감수 — 모두 목표 안(결제 5분 · 화면 반영 10초)</div>
+  </div>
+  <div class="foot"><span>근거 문서 · validation-report.md 3절 · 3-a절 · 3-b절</span><span class="pg"></span></div>
+  <aside class="notes">각 Top 시나리오를 분석하면서 Stage 3 설계의 빈틈을 하나씩 찾았습니다. 특히 한 학생이 두 기기로 동시에 예약하는 경우는 조건부 갱신만으로 막을 수 없어 DB 고유 제약으로 바꿨습니다.</aside>
+</section>
+
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>리스크 등록부</h1>
+  <p class="sub">리스크 15개 — 발생 가능성 × 영향도</p>
+  <div class="body">
+    <div class="row grow" style="gap:36px">
+      <div class="rm">
+        <div class="ry">발생 가능성 →</div>
+        <div class="rgrid">
+          <div class="rl">높음</div><div class="rc"><span class="muted">해당 없음</span></div><div class="rc"><span class="muted">해당 없음</span></div><div class="rc"><span class="muted">해당 없음</span></div>
+          <div class="rl">중간</div>
+          <div class="rc"><p><b>R012</b> 미납 미회수</p></div>
+          <div class="rc mid"><p><b>R007</b> 반납 위치 오차</p><p><b>R011</b> 거짓 고장 신고</p><p><b>R014</b> 예약만 반복</p><p><b>R015</b> 에이전트 규칙 위반</p></div>
+          <div class="rc hot"><p><b>R001</b> 한 달 안 완성 실패</p><p><b>R002</b> 막판 실제 연동 실패</p><p><b>R003</b> 무면허 운행 사고</p><p><b>R004</b> 서버 1대 고장</p></div>
+          <div class="rl">낮음</div>
+          <div class="rc"><p><b>R013</b> 만료 예약 잔존</p></div>
+          <div class="rc"><p><b>R008</b> 회선 부족</p><p><b>R009</b> 토스 장애 장기화</p><p><b>R010</b> 범위 안 요금 실수</p></div>
+          <div class="rc mid"><p><b>R005</b> 관리자 계정 도용</p><p><b>R006</b> 가짜 로그인 악용</p></div>
+          <div></div><div class="rx">낮음</div><div class="rx">중간</div><div class="rx">높음</div>
+        </div>
+        <div class="rxl">영향도 →</div>
+      </div>
+      <div class="panel grow" style="padding:20px 26px">
+        <div class="hd" style="font-size:25px">실서비스를 열기 전에 꼭 할 일</div>
+        <ol class="rules" style="margin-top:6px">
+          <li>예약 직접 취소 · 하루 예약 제한 <span class="tag d">R011 · R014</span></li>
+          <li>매일 DB 백업 <span class="tag d">R004</span></li>
+          <li>킥보드 면허 확인 등 법적 의무 확인 <span class="tag d">R003 · A12</span></li>
+          <li>위치기반서비스사업 신고 여부 <span class="tag d">A10</span></li>
+          <li>대역 연동 모두 끄기 <span class="tag d">R006</span></li>
+        </ol>
+        <div class="hd" style="font-size:22px;margin-top:18px">구현에서의 대응</div>
+        <ul class="list tight">
+          <li><b>R015</b> make arch 위반 0 · P0 자동 테스트 · 에이전트 지침</li>
+          <li><b>R002</b> 토스 테스트 모드 어댑터 준비, 키 확보 대기</li>
+          <li><b>R004</b> 컨테이너 자동 재시작 · 수동 백업 스크립트</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · validation-report.md 4절 · 외부 준비 여부(A1~A4, A6)는 리스크가 아니라 가정으로 관리</span><span class="pg"></span></div>
+  <style>
+    .rm{width:1010px;position:relative;padding-left:44px}
+    .ry{position:absolute;left:-6px;top:280px;transform:rotate(-90deg);transform-origin:left top;font-size:20px;font-weight:800;color:var(--ink2);white-space:nowrap}
+    .rgrid{display:grid;grid-template-columns:76px repeat(3,1fr);grid-template-rows:76px 250px 214px 40px;gap:0;border-left:3px solid var(--ink);border-bottom:3px solid var(--ink)}
+    .rl{font-size:20px;font-weight:800;color:var(--ink2);display:flex;align-items:center;justify-content:center;border-right:3px solid var(--ink)}
+    .rx{font-size:20px;font-weight:800;color:var(--ink2);display:flex;align-items:center;justify-content:center;border-top:3px solid var(--ink)}
+    .rgrid>div:nth-last-child(4){border-top:3px solid var(--ink);border-right:3px solid var(--ink)}
+    .rc{background:#fff;border:2px solid #D3DAE0;padding:10px 14px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+    .rc p{margin:0;font-size:20px;font-weight:650;line-height:1.38}
+    .rc p b{font-family:var(--mono);font-weight:700;margin-right:6px}
+    .rc.mid{background:var(--amber-t)}.rc.hot{background:var(--plum-t)}.rc.hot p b{color:var(--plum)}
+    .rxl{text-align:right;font-size:20px;font-weight:800;color:var(--ink2);margin-top:6px}
+  </style>
+  <aside class="notes">높은 영향도에 중간 가능성인 네 칸이 가장 위험합니다. 이 중 R001 일정과 R015 에이전트 규칙 위반은 매주 점검과 자동 검사로 다뤘고, R002 실제 연동은 키가 없어 아직 남아 있습니다.</aside>
+</section>
+
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>아키텍처 결정 기록(ADR)</h1>
+  <p class="sub">10개 모두 확정 — 결정마다 감수한 결과와 재검토 시점을 기록</p>
+  <div class="body">
+    <div class="panel" style="padding:8px 26px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:110px">ADR</th><th style="width:820px">결정</th><th>감수한 결과</th></tr></thead>
+        <tbody>
+          <tr><td class="id">001</td><td>프로그램 1개, 안에서 도메인 모듈 8개 <span class="tag d">CON001 · I001</span></td><td>서버 고장 시 전체 정지(R004)</td></tr>
+          <tr><td class="id">002</td><td>외부 연동은 포트 뒤 · 시연용 로그인 · 결제 화면 <span class="tag d">T001</span></td><td>대역 작성 시간 · 실제 연동 차이 늦게 발견</td></tr>
+          <tr><td class="id">003</td><td>겹치는 예약은 DB 고유 제약으로 거부 <span class="tag d">I001</span></td><td>DB 선택 폭 축소 · 만료 예약 선정리 필요</td></tr>
+          <tr><td class="id">004</td><td>결제를 장부에 먼저 기록, 1분마다 토스와 대사 <span class="tag d">I002</span></td><td>응답 유실 시 확인 약 2분 · 기기 최대 5분 유지</td></tr>
+          <tr><td class="id">005</td><td>추가 요금을 내지 않아도 반납 완료 — 미납으로 다음 예약 차단 <span class="tag d">A002 · F004</span></td><td>일부 요금 미회수(R012)</td></tr>
+          <tr><td class="id">006</td><td>주변 목록을 메모리에 2초마다 재생성 <span class="tag d">P001 · CON009</span></td><td>최대 약 7초 늦게 보임</td></tr>
+          <tr><td class="id">007</td><td>요금 · 시간은 TOML 규칙 파일, 30초 재읽기 · 범위 검사 <span class="tag d">F008 · M003</span></td><td>범위 안 실수는 적용(R010)</td></tr>
+          <tr><td class="id">008</td><td>개인정보 접근 자동 기록, 관리자 화면은 교내망만 <span class="tag d">F006 · CON012</span></td><td>학교 밖에서 관리자 접속 불가</td></tr>
+          <tr><td class="id">009</td><td>예약 직접 취소 · 하루 예약 제한 · 노선 등록 화면을 시연 이후로 <span class="tag d">CON001 · 002</span></td><td>실서비스 전 악용 여지(R011 · R014)</td></tr>
+          <tr><td class="id">010</td><td>Go · React · PostgreSQL 18 · Caddy · Docker Compose, Redis · 큐 없음 <span class="tag d">CON001 · M001</span></td><td>서버와 화면 언어가 다름</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · validation-report.md 5절 · 6절 기술 스택</span><span class="pg"></span></div>
+  <aside class="notes">ADR마다 근거가 된 드라이버와 감수한 결과를 함께 적었습니다. 결정의 비용을 기록해 두면 나중에 재검토 시점이 왔을 때 무엇을 다시 볼지 분명해집니다.</aside>
+</section>
+
+<section class="slide" data-sec="4">
+  <div class="label"><span class="no">04</span>아키텍처 검증</div>
+  <h1>검증 결론</h1>
+  <p class="sub">2026-12-08 · 재설계할 문제 없음, 외부 확인 조건만 남음</p>
+  <div class="body">
+    <div class="row" style="gap:28px;align-items:flex-start">
+      <div class="col" style="width:620px;gap:18px">
+        <div class="verdict"><span class="vk">판정</span><span class="vv">조건부 승인</span></div>
+        <div class="panel" style="padding:14px 24px">
+          <div class="hd" style="font-size:23px">ASR 달성도 — 설계 판정</div>
+          <table class="t sm roomy" style="margin-top:4px">
+            <tbody>
+              <tr><td class="b">P0 4개</td><td><span class="ok">충족</span> I001 · I002 · P001 · T001</td></tr>
+              <tr><td class="b">AD-P002</td><td><span class="warn">조건부</span> 단말 주기 10초 미만(A4)</td></tr>
+              <tr><td class="b">AD-A001</td><td><span class="warn">조건부</span> 서버 1대 장비 고장(R004)</td></tr>
+              <tr><td class="b">나머지 14개</td><td><span class="ok">충족</span> Stage 5 완료 기준으로 확인</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div class="panel grow" style="padding:14px 24px">
+        <div class="hd" style="font-size:23px">승인 조건 — 외부 확인 5건</div>
+        <table class="t sm roomy" style="margin-top:4px">
+          <thead><tr><th>확인할 것</th><th>불가 시 대체</th><th>구현 종료 시점</th></tr></thead>
+          <tbody>
+            <tr><td>서버 외부 접속 · 도메인 · 사양 · 교내 IP (A1 · A6)</td><td>AWS에서 시작</td><td><span class="tag a">대기</span> 설치 키트 준비</td></tr>
+            <tr><td>기기 수 · 자전거 종류 · 요금 (A9 · A13)</td><td>임시값으로 시작</td><td><span class="tag d">임시값</span> 규칙 파일</td></tr>
+            <tr><td>학교 SSO 연동 (A2)</td><td>가짜 로그인으로 시연</td><td><span class="tag a">대기</span> 가짜 로그인</td></tr>
+            <tr><td>토스 테스트 키 (A3)</td><td>가짜 결제 화면으로 시연</td><td><span class="tag a">대기</span> 가짜 결제창</td></tr>
+            <tr><td>셔틀 단말 전송 방식 (A4)</td><td>시뮬레이터로 시연</td><td><span class="tag a">대기</span> 시뮬레이터</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="band">승인 조건마다 불가 시 대체 경로를 미리 지정 — 구현은 그 대체 경로로 완주</div>
+  </div>
+  <div class="foot"><span>근거 문서 · validation-report.md 7절</span><span class="pg"></span></div>
+  <style>
+    .verdict{background:var(--navy);color:#fff;border-radius:12px;padding:26px 30px;display:flex;flex-direction:column;gap:4px}
+    .vk{font-size:21px;font-weight:750;color:#9CCBFF}.vv{font-size:52px;font-weight:820;line-height:1.15}
+  </style>
+  <aside class="notes">설계 수준의 판정은 조건부 승인이었습니다. 조건은 모두 외부 확인 사항이었고, 각 조건에 안 되면 무엇으로 대신할지를 미리 정해 두었기 때문에 구현이 멈추지 않았습니다.</aside>
+</section>
+
+<!-- ═════════════ 05 구현 결과 ═════════════ -->
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>구현 순서</h1>
+  <p class="sub">Walking Skeleton부터 — 단계마다 완료 기준을 테스트로 증명한 뒤 커밋</p>
+  <div class="body">
+    <div class="panel" style="padding:8px 26px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:190px">단계</th><th style="width:120px">커밋</th><th style="width:720px">만든 것</th><th>완료 증명</th></tr></thead>
+        <tbody>
+          <tr><td class="b">① 뼈대</td><td class="mono">01d6ecb</td><td>가짜 로그인 → 목록 → 예약 → 가짜 결제 → 이용 시작 → 반납, 모듈 8개 · 포트 5개 자리</td><td>Playwright 1개 · 동시 100건 성공 1 · 응답 유실 대사 확정</td></tr>
+          <tr><td class="b">② 기반</td><td class="mono">d805320</td><td>의존 규칙 검사 · 토스 테스트 모드 어댑터 · 규칙 재읽기 · 범위 검사 · 동의 · 면허 기록 · 감사 경계 · 시작 차단</td><td>카나리아 발화 · 범위 밖 파일 거부 · prod + 대역 시작 실패</td></tr>
+          <tr><td class="b">③ 핵심 거래</td><td class="mono">5ee9727</td><td>만료 3단계 · 환불 · 대사 완성 · 추가 요금 · 미납 · 고장 신고 · 가상 캠퍼스 지도</td><td>요금 경계값 표 테스트 · 만료 3가지 시계 대역</td></tr>
+          <tr><td class="b">④ 셔틀 · 관리</td><td class="mono">04feba8</td><td>셔틀 위치 수신 · 도착 예상 · 끊김 표시 · 관리자 화면 · 감사 경계 뒤 관리 API · 교내 IP 제한</td><td>교외 IP 403 · 관리자 요청 기록 누락 0</td></tr>
+          <tr class="rv"><td class="b">코드 리뷰 반영</td><td class="mono">f6f9b13</td><td>이중 승인 방지 · 승인 요청 순서(장부 → 대여 → 토스) · 결제 결과 알림 재전송 · 예약과 상태 변경 잠금</td><td>결함 4건 재현 테스트 → 통과</td></tr>
+          <tr><td class="b">⑤ 완성 · 배포</td><td class="mono">8087ce7</td><td>QR 이용 시작(jsQR) · 외부 차단 리허설 · 2천 명 부하 테스트 · 서버 설치 키트</td><td>리허설 S1~S13 · p95 2.91ms · 키트 7/7</td></tr>
+          <tr><td class="b">QR 모의 인증</td><td class="mono">0a6fafd</td><td>기기 실물 없이 예약한 기기의 QR 주소로 같은 서버 확인 · HTTP API 변경 없음</td><td>e2e 13개 · 리허설 통과</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">완료 보고 조건 — make test lint typecheck arch 결과 첨부 · 커밋 7개 · Go 테스트 함수 110개 · e2e 13개</div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 2.2절 · docs/code-review.md</span><span class="pg"></span></div>
+  <style>.slide tr.rv td{background:var(--plum-t)}</style>
+  <aside class="notes">계획한 순서대로 다섯 단계를 마쳤고, ④ 다음에 외부 코드 리뷰를 한 번 받았습니다. 리뷰에서 결제와 예약 결함 네 건이 실제 PostgreSQL로 재현됐고, 같은 테스트로 고친 것을 확인했습니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>구현 중 바뀐 결정</h1>
+  <p class="sub">사용자 결정 → 문서 먼저 수정 → 코드 — 포트 · 상태 · HTTP API는 변경 없음</p>
+  <div class="body">
+    <div class="panel" style="padding:8px 26px">
+      <table class="t roomy">
+        <thead><tr><th style="width:520px">결정</th><th style="width:440px">이유</th><th>설계 영향</th></tr></thead>
+        <tbody>
+          <tr><td class="b">③을 가짜 결제로 진행, 토스 테스트 결제는 뒤로</td><td>토스 테스트 키 미확보(A3)</td><td>결제 포트 · 어댑터 그대로</td></tr>
+          <tr><td class="b">네이버 지도 전에 가상 캠퍼스 2D 지도</td><td>시연 실감 · 지도 키 미확보</td><td>가까운 기기 계산은 브라우저 — 학생 위치 서버 미전송(C5)</td></tr>
+          <tr><td class="b">뼈대는 이용 시작 버튼, ⑤에서 QR 스캔</td><td>단계적 구현</td><td>S4 · F09 유지</td></tr>
+          <tr><td class="b">QR 인식에 jsQR 라이브러리</td><td>아이폰은 브라우저 QR 인식이 기본 꺼짐</td><td>기술 스택 'QR 라이브러리' 구체화</td></tr>
+          <tr><td class="b">시연용 QR 모의 인증</td><td>기기 실물(QR 스티커) 없음</td><td>카메라와 같은 서버 확인 경로 · 실서비스 전 시연 모드 한정 필요</td></tr>
+          <tr><td class="b">2.4 추가 기능 · S13 시연 버튼 넣지 않음</td><td>범위 유지</td><td>R011 · R014는 실서비스 전 필수로 남음</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="band">바뀐 것은 시연 수단이고 아키텍처 결정은 그대로 — 대역 경계(포트) 덕분에 교체 범위가 어댑터와 화면에 한정</div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 1절 · 2.2절 · 3.7절 결정 기록</span><span class="pg"></span></div>
+  <aside class="notes">구현 중 바뀐 결정은 모두 사용자 결정으로 문서에 먼저 기록하고 코드를 고쳤습니다. 공통점은 외부 전제나 실물이 없을 때 시연 수단을 바꾼 것이고, 포트와 상태, HTTP API는 한 번도 바꾸지 않았습니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>학생 화면 — 찾기와 예약</h1>
+  <p class="sub">휴대폰 브라우저 · 가상 캠퍼스 지도 · 시연용 결제창</p>
+  <div class="body">
+    <div class="phones">
+      <div class="ph"><div class="fr"><img src="img/s02-map.png" alt="주변 지도와 셔틀"></div><div class="cap"><span class="tag">S1 · S2</span>반경 300m 기기 · 셔틀 위치와 도착 예상</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s03-detail.png" alt="기기 상세"></div><div class="cap"><span class="tag">F05</span>가까운 기기 찾기 · 요금은 운영 규칙 값</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s05-license.png" alt="면허 확인"></div><div class="cap"><span class="tag">S3</span>첫 킥보드 예약 — 면허 보유 · 안전수칙 확인</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s06-pay.png" alt="시연용 결제창"></div><div class="cap"><span class="tag">T001</span>시연용 결제창 — 성공 · 실패 · 응답 없음</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · 리허설 규칙(선결제 1분 · 추가 요금 단위 1분 · 최대 이용 2분)</span><span class="pg"></span></div>
+  <aside class="notes">학생 화면은 앱 설치 없는 모바일 웹입니다. 지도는 네이버 지도 키가 없어 가상 캠퍼스로 대신했고, 결제창은 시연용 화면에서 성공, 실패, 응답 없음을 골라 결제 응답 유실까지 재현할 수 있습니다. 캡처는 시간 값을 줄인 리허설 규칙으로 찍어서 요금이 1분 단위로 보입니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>학생 화면 — 이용과 반납</h1>
+  <p class="sub">예약 확정 → QR 이용 시작 → 이용 중 → 반납과 추가 요금</p>
+  <div class="body">
+    <div class="phones">
+      <div class="ph"><div class="fr"><img src="img/s07-reserved.png" alt="예약 확정"></div><div class="cap"><span class="tag">F07</span>결제 확정부터 남은 유지 시간</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s08-scan.png" alt="QR 모의 인증"></div><div class="cap"><span class="tag">S4</span>QR 모의 인증 · 카메라 불가 시 번호 입력</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s10-inuse-extra.png" alt="이용 중"></div><div class="cap"><span class="tag">F10</span>경과 시간 · 예상 추가 요금</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s11-return.png" alt="반납"></div><div class="cap"><span class="tag">S5</span>반납 완료 · 추가 요금 결제 또는 나중에</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · 리허설 규칙(선결제 1분 · 추가 요금 단위 1분 · 최대 이용 2분)</span><span class="pg"></span></div>
+  <aside class="notes">QR 모의 인증 버튼은 카메라로 읽었을 때와 같은 주소를 서버로 보내므로 서버 확인 경로는 동일합니다. 반납은 추가 요금을 내지 않아도 완료되고, 그 경우 미납으로 남습니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>학생 화면 — 로그인과 미납</h1>
+  <p class="sub">시연용 로그인 · 위치정보 동의 · 미납이면 예약 차단</p>
+  <div class="body">
+    <div class="phones">
+      <div class="ph"><div class="fr"><img src="img/s01-login.png" alt="시연용 로그인"></div><div class="cap"><span class="tag">S7</span>시연용 로그인 — 테스트 계정 · 시연 비밀번호</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s04-consent.png" alt="위치정보 동의"></div><div class="cap"><span class="tag">F02</span>위치정보 동의 — 동의 전 대여 불가</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s12-unpaid.png" alt="미납 배너"></div><div class="cap"><span class="tag">F31</span>미납 배너 · 미납 결제</div></div>
+      <div class="chev"></div>
+      <div class="ph"><div class="fr"><img src="img/s13-blocked.png" alt="예약 차단"></div><div class="cap"><span class="tag">S12</span>미납이 있으면 예약 거부</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · 실서비스 모드에서는 시연용 로그인이 켜져 있으면 서버가 시작하지 않음</span><span class="pg"></span></div>
+  <aside class="notes">시연용 로그인은 실서비스 모드에서 켜져 있으면 서버가 시작하지 않도록 막았습니다. 미납이 있으면 예약 자격 검사에서 거부되고, 미납을 결제하면 다시 예약할 수 있습니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>관리자 화면 — 대시보드</h1>
+  <p class="sub">교내망에서만 접속 · 모든 요청은 감사 경계를 지남</p>
+  <div class="body">
+    <div class="row grow" style="gap:32px;align-items:flex-start">
+      <div class="shot" style="width:1130px"><img src="img/a01-dashboard.png" alt="관리자 대시보드"></div>
+      <div class="panel grow" style="padding:20px 26px">
+        <div class="hd" style="font-size:25px">S9 현황</div>
+        <ul class="list tight">
+          <li>기기 상태별 수 — 전체 · 빌릴 수 있음 · 예약 중 · 이용 중 · 숨김</li>
+          <li>오늘의 대여 · 결제 금액 · 환불 금액</li>
+          <li>확인할 일 — 미납 · 확인 필요 결제 · 확인 필요 환불 · 이용 시간 초과</li>
+        </ul>
+        <div class="hd" style="font-size:22px;margin-top:16px">접근 통제</div>
+        <ul class="list tight">
+          <li>Caddy가 교외 IP의 관리자 경로를 403으로 거부</li>
+          <li>관리자 API 요청 수 = 접근 기록 수(테스트)</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · 리허설 규칙 · 이용 시간 초과 1건은 최대 이용 2분을 넘긴 학생 B</span><span class="pg"></span></div>
+  <aside class="notes">대시보드는 한 화면에서 기기 현황과 오늘의 거래, 관리자가 확인할 일을 보여 줍니다. 관리자 경로는 교내 IP에서만 열리고, 모든 관리자 요청이 감사 기록으로 남습니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>관리자 화면 — 기기와 QR</h1>
+  <p class="sub">기기 등록 · 위치 지정 · 상태 변경 · 기기별 QR 발급</p>
+  <div class="body">
+    <div class="row grow" style="gap:32px;align-items:flex-start">
+      <div class="shot" style="width:1060px"><img src="img/a02-devices.png" alt="기기 관리 — 지도와 기기 표"></div>
+      <div class="col grow" style="gap:18px">
+        <div class="shot" style="width:470px"><img src="img/a03-qr-card.png" alt="기기 QR 카드"></div>
+        <div class="panel" style="padding:16px 22px"><ul class="list tight">
+          <li>QR 내용 = https://{도메인}/d/{기기 번호}</li>
+          <li>상태 변경은 대여 모듈을 거쳐서만(의존 규칙 4)</li>
+        </ul></div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · QR 카드의 개발 주소는 도메인 자리 표시로 바꿔 캡처</span><span class="pg"></span></div>
+  <aside class="notes">기기 화면에서 지도와 표로 기기를 관리합니다. QR 카드는 인쇄해서 기기에 붙이는 용도이고, 카메라를 쓸 수 없는 학생은 같은 기기 번호를 입력합니다.</aside>
+</section>
+
+<section class="slide" data-sec="5">
+  <div class="label"><span class="no">05</span>구현 결과</div>
+  <h1>관리자 화면 — 강제 종료와 운영 규칙</h1>
+  <p class="sub">S11 최대 이용 시간 초과 → 강제 종료 · F35 현재 규칙과 반영 시각</p>
+  <div class="body">
+    <div class="row grow" style="gap:28px;align-items:flex-start">
+      <div class="col" style="width:600px;gap:12px">
+        <div class="shot"><img src="img/a04b-force-end.png" alt="강제 종료 — 기기 위치 지정"></div>
+      </div>
+      <div class="col grow" style="gap:16px">
+        <div class="cap2"><span class="tag">S11</span>이용 시간 초과 탭 → 기기를 둔 자리를 지도에서 지정 → 강제 종료 · 추가 요금은 미납으로</div>
+        <div class="shot"><img src="img/a05-rules.png" alt="운영 규칙 — 시간 · 요금 · 면허"></div>
+        <div class="cap2"><span class="tag">F35</span>규칙 버전 · 반영 시각 표시 — 값은 TOML 파일에서만 수정, 화면은 조회 전용</div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>캡처 환경 · 외부 차단 스택 · 리허설 규칙(시간 값만 축소)</span><span class="pg"></span></div>
+  <style>.cap2{font-size:21px;font-weight:700;line-height:1.38}.cap2 .tag{margin-right:8px}</style>
+  <aside class="notes">최대 이용 시간을 넘긴 이용은 1분 안에 관리자 화면에 나타나고, 관리자가 기기 위치를 지정하며 강제 종료합니다. 운영 규칙 화면은 현재 적용 중인 값과 반영 시각을 보여 주어 규칙 파일 변경이 반영됐는지 확인할 수 있게 합니다.</aside>
+</section>
+
+<!-- ═════════════ 06 테스트 완료 기준 ═════════════ -->
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>테스트 작성 원칙</h1>
+  <p class="sub">기능 구현은 관련 테스트 없이 완료로 보지 않음</p>
+  <div class="body">
+    <div class="row" style="gap:32px;align-items:flex-start">
+      <div class="panel grow" style="padding:20px 30px">
+        <ol class="rules">
+          <li>기준은 ACAD 산출물 — 완료 기준과 ADR 우선</li>
+          <li>기능과 함께 최소 단위 테스트, 나중으로 미루면 '테스트 보완 필요' 상태</li>
+          <li>유닛 테스트도 Stage 5 완료 기준을 검증</li>
+          <li>통합 테스트 최소 1개 — Walking Skeleton 경로를 Playwright로 끝까지</li>
+          <li>동시 예약 · 결제 일치는 실제 PostgreSQL</li>
+          <li>요금 · 시간 값은 운영 규칙 대역에, 시각은 시계 대역으로 앞당김</li>
+          <li>성능 런타임 검증은 ACAD 범위 밖 — 이 프로젝트는 2천 명 부하를 완료 기준에 포함</li>
+        </ol>
+      </div>
+      <div class="col" style="width:560px;gap:18px">
+        <div class="panel cov">
+          <div class="hd" style="font-size:23px">구조 기준 — 커버리지</div>
+          <div class="covrow"><div><span class="ck">기준</span><span class="num" style="font-size:60px;color:var(--ink2)">80%</span></div><div><span class="ck">측정</span><span class="num" style="font-size:60px;color:var(--green)">85.8%</span></div></div>
+          <div class="cd">문장 커버리지 · 대상 internal/ 전체 · 실제 SSO · 토스 어댑터 제외 · 명령 <span class="mono">make cover</span></div>
+        </div>
+        <div class="panel" style="padding:18px 24px">
+          <ul class="list tight">
+            <li>ACAD 기본값은 분기 커버리지 80% — Go 기본 도구 미지원으로 문장 커버리지로 대신</li>
+            <li>커버리지는 필요조건 — 단언 없는 테스트 금지</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="band">테스트 규모 — Go 테스트 함수 110개 · e2e 13개 · 리허설 1개 · Go 테스트 코드 약 4,900줄 · Go 제품 코드 약 6,300줄</div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 4절 · CLAUDE.md 테스트 작성 원칙</span><span class="pg"></span></div>
+  <style>
+    .cov{padding:20px 26px}
+    .covrow{display:flex;gap:0;margin-top:8px;border-top:3px solid var(--ink);border-bottom:3px solid var(--ink)}
+    .covrow>div{flex:1;padding:10px 6px;display:flex;flex-direction:column}
+    .covrow>div+div{border-left:2px solid var(--line2);padding-left:22px}
+    .ck{font-size:20px;font-weight:800;color:var(--ink2)}
+    .cd{font-size:20px;color:var(--ink2);margin-top:10px;line-height:1.45}
+  </style>
+  <aside class="notes">테스트 원칙은 CLAUDE.md와 구현 계획 4절에 있습니다. 커버리지 80%는 필요조건일 뿐이고, 진짜 기준은 완료 기준과 ADR을 증명하는 테스트입니다. Go 도구가 분기 커버리지를 재지 못해 문장 커버리지로 대신했고, 측정값은 85.8%입니다.</aside>
+</section>
+
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>run_checks 검사 기준</h1>
+  <p class="sub">acad-mcp의 검사 도구 — 완료 보고 전에 실행하고 결과를 함께 보고</p>
+  <div class="body">
+    <div class="cmd mono">make test lint typecheck arch</div>
+    <div class="panel" style="padding:8px 26px">
+      <table class="t roomy">
+        <thead><tr><th style="width:150px">검사</th><th style="width:600px">실행 내용</th><th style="width:330px">완료 판정에서의 역할</th><th>결과 · 2026-12-15</th></tr></thead>
+        <tbody>
+          <tr><td class="id mono">test</td><td>Go 테스트 전체 — 실제 PostgreSQL을 먼저 띄움</td><td>완료 판정에 포함</td><td><span class="ok">통과</span> 테스트 패키지 14 · 함수 110</td></tr>
+          <tr><td class="id mono">lint</td><td>gofmt 형식 검사 · go vet</td><td>완료 판정에 포함</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="id mono">typecheck</td><td>run_checks — Go는 컴파일로 보장 · make typecheck — 학생 · 관리자 화면 · e2e의 tsc</td><td>완료 판정에 포함</td><td><span class="ok">통과</span> tsc 3곳</td></tr>
+          <tr><td class="id mono">arch</td><td>tools/archcheck — 의존 규칙과 import 관계 대조</td><td><span class="warn">보고 전용</span> · 완료를 막지 않음, 처리는 사람이 결정</td><td><span class="ok">위반 0건</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row" style="gap:20px">
+      <div class="panel grow" style="padding:16px 24px"><b>판단하지 않는 것</b> — 테스트 작성 여부 · 충분성 (있는 테스트 · 린트 · 타입체크만 실행)</div>
+      <div class="panel grow" style="padding:16px 24px"><b>run_checks 밖의 증명</b> — e2e · 리허설 · 부하 · 서버 키트는 make 대상으로 별도 실행</div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 4절 · 7절 · run_checks 실행 결과(2026-12-15)</span><span class="pg"></span></div>
+  <style>.cmd{background:var(--navy);color:#E9EFF6;font-size:30px;font-weight:600;padding:16px 28px;border-radius:10px;letter-spacing:.02em;border-left:10px solid #4AA3FF}</style>
+  <aside class="notes">run_checks는 test, lint, typecheck, arch 네 가지를 실행합니다. Go 런타임에서 typecheck는 컴파일로 보장된다는 안내만 주기 때문에, 화면 코드의 타입 검사는 make typecheck로 따로 돌립니다. arch는 보고 전용이라 위반이 있어도 완료를 막지 않고 사람이 처리 방법을 정합니다. 오늘 실행 결과는 모두 통과, 위반 0건입니다.</aside>
+</section>
+
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>아키텍처 준수 검사</h1>
+  <p class="sub">architecture.md 의존 규칙의 직역 — 외부 도구 없이 go list의 import 목록과 대조</p>
+  <div class="body">
+    <div class="row grow" style="gap:28px">
+      <div class="panel" style="width:1130px;padding:8px 24px">
+        <table class="t roomy sm">
+          <thead><tr><th style="width:70px">규칙</th><th style="width:420px">내용</th><th>검사 방법</th></tr></thead>
+          <tbody>
+            <tr><td class="id">1</td><td>도메인은 포트에만 의존</td><td>도메인 모듈이 어댑터 · 외부 모듈 import → 위반 (허용 목록 제외)</td></tr>
+            <tr><td class="id">2</td><td>어댑터는 도메인 참조 금지</td><td>internal/adapter가 도메인 모듈 import → 위반</td></tr>
+            <tr><td class="id">3</td><td>결제 → 대여는 인터페이스로만</td><td>internal/payment가 internal/rental import → 위반 · 순환은 컴파일러</td></tr>
+            <tr><td class="id">4</td><td>기기 상태 변경은 대여만</td><td>devices 테이블 변경 SQL이 internal/rental 밖 → 위반(문자열 검사)</td></tr>
+            <tr><td class="id">5</td><td>관리 모듈은 감사 경계로만</td><td>internal/admin을 auditgate 밖에서 import → 위반</td></tr>
+            <tr><td class="id">6</td><td>그룹 방향 한 방향</td><td>핵심 거래 → 위치 정보 · 관리, 공통 → 도메인, 셔틀 → 조회 → 위반</td></tr>
+            <tr><td class="id">7</td><td>규칙 포트는 운영 규칙 모듈만</td><td>port/rulesource를 rules · 어댑터 밖에서 import → 위반</td></tr>
+            <tr><td class="id">8</td><td>시연용 화면은 대역만</td><td>entry/demo가 실제 어댑터 import, 도메인이 demo import → 위반</td></tr>
+            <tr><td class="id">원칙 4</td><td>조회는 DB · 외부 직접 호출 금지</td><td>internal/query가 store · payment · auth 포트 import → 위반</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="col grow" style="gap:18px">
+        <div class="panel" style="border-left:10px solid var(--sec);padding:20px 24px">
+          <div class="hd" style="font-size:24px">카나리아 확인</div>
+          <ul class="list tight">
+            <li>실제로 있는 의존(대여 → 시계 포트)을 금지하는 규칙을 잠깐 추가</li>
+            <li>make arch 실패 확인 후 규칙 제거</li>
+            <li>이 확인을 거친 뒤에만 '위반 0' 신뢰</li>
+          </ul>
+        </div>
+        <div class="panel" style="padding:18px 24px">
+          <ul class="list tight">
+            <li>허용 목록 — TOML 해석 라이브러리를 운영 규칙 모듈에만</li>
+            <li>import로 못 잡는 규칙(요금 계산은 대여만)은 리뷰와 요금 테스트</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 5절 · R015(에이전트의 설계 규칙 위반)의 완화 장치</span><span class="pg"></span></div>
+  <aside class="notes">검사 규칙은 architecture.md의 의존 규칙을 그대로 옮긴 것입니다. 검사가 위반 0을 보고해도 검사 자체가 틀렸을 수 있으므로, 실제로 있는 의존을 일부러 금지해 검사가 실패하는지 먼저 확인했습니다.</aside>
+</section>
+
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>ASR별 증명 테스트</h1>
+  <p class="sub">ASR마다 증명 테스트 지정 — 출처는 드라이버와 설계 원칙</p>
+  <div class="body">
+    <div class="panel" style="padding:8px 24px">
+      <table class="t roomy sm">
+        <thead><tr><th style="width:200px">증명할 것</th><th>테스트</th><th style="width:190px">출처</th><th style="width:150px">결과</th></tr></thead>
+        <tbody>
+          <tr><td class="b">이중 예약 0건</td><td>같은 기기에 고루틴 100개 동시 예약 → 성공 1 · 한 학생 여러 기기 → 성공 1 · 실제 PostgreSQL</td><td>AD-I001</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">결제 일치</td><td>결제 대역에 응답 없음 · 실패 · 지연 · 인증만 됨 주입, 시계로 60초 · 5분 경과 → 5분 안 해소, 승인 2건 0</td><td>AD-I002</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">시간 초과 처리</td><td>시계 대역으로 3분 · 5분 · 2시간 경과 → 다음 1분 주기 안 처리 + 리허설 실제 시계</td><td>AD-I003</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">요금</td><td>표 테스트 — 30분 0 · 35분 0 · 36분 1 · 40분 1 · 41분 2 · 50분 2 · 2시간 9 · 3시간 9(상한)</td><td>AD-I004</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">운영 규칙</td><td>범위 밖 값 · 파일 없음 → 전체 거부 · 재시작 → 마지막 정상 규칙 · 진행 중 대여 → 당시 값</td><td>AD-M003</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">외부 없이 실행</td><td>바깥으로 나가는 길이 없는 망에서 S1~S13을 휴대폰 화면으로 완주 · 외부 요청 수 0</td><td>AD-T001</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">시작 차단</td><td>prod 모드 + 대역 설정 → 서버 시작 실패</td><td>원칙 16</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">접근 기록</td><td>관리자 API 전체 호출 → 요청 수 = 기록 수</td><td>AD-S003</td><td><span class="ok">통과</span></td></tr>
+          <tr><td class="b">조회 속도</td><td>k6 2천 명이 5초마다 폴링 → 95% 1초 이내</td><td>AD-P001</td><td><span class="ok">통과</span> 개발 PC</td></tr>
+          <tr><td class="b">셔틀 반영</td><td>시뮬레이터 전송 → 10초 안 목록 반영 · 멈추면 '위치 정보 지연'</td><td>AD-P002 · F24</td><td><span class="ok">통과</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 4절 표 · 결과는 2026-12-10 ⑤ 완료 시점과 이후 재실행</span><span class="pg"></span></div>
+  <aside class="notes">각 품질 목표마다 이를 증명하는 테스트를 미리 정해 두었습니다. 동시 예약과 결제 일치는 대역 DB가 아닌 실제 PostgreSQL에서 돌렸고, 시간 관련 테스트는 시계 대역으로 기다리지 않고 확인했습니다.</aside>
+</section>
+
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>Phase 1 완료 기준</h1>
+  <p class="sub">피처 32개 · 시나리오 S1~S13을 테스트 계정으로 시연 — 12개 기준 중 11개 충족</p>
+  <div class="body">
+    <div class="panel" style="padding:8px 24px">
+      <table class="t sm">
+        <thead><tr><th style="width:160px">확인할 것</th><th style="width:520px">기준</th><th>확인 수단</th><th style="width:140px">상태</th></tr></thead>
+        <tbody>
+          <tr><td class="b">시연 흐름</td><td>휴대폰 브라우저로 S1~S13 완주</td><td>make rehearsal — 학생 4명 + 관리자 동시 (S7 · S13은 대체)</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">이중 예약</td><td>동시 100건 중 성공 1 · 한 학생 두 기기도 1</td><td>Go 테스트 · 실제 PostgreSQL</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">결제 일치</td><td>유실 · 실패 재현에도 5분 안 해소 · 이중 결제 0</td><td>Go 테스트 · 코드 리뷰 회귀 포함</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">조회 속도</td><td>2천 명 부하에서 95% 1초 이내</td><td>make load — p95 2.91ms</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">외부 없이 실행</td><td>외부를 모두 끊고 S1~S6 · S10~S12 완주</td><td>e2e · 리허설을 외부 차단 망에서</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">시간 처리</td><td>3분 · 5분 · 2시간 초과를 1분 안에 처리</td><td>시계 대역 + 리허설 실제 시계</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">요금</td><td>경계값 35 · 36 · 40 · 41분 · 2시간 · 3시간 정확</td><td>Go 표 테스트</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">규칙 파일</td><td>1분 안 반영 · 범위 밖 거부 · 재시작 유지</td><td>Go 테스트</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">화면 반영</td><td>다른 학생 예약 · 셔틀이 10초 안 반영</td><td>e2e — 약 5초 뒤 반영</td><td><span class="ok">충족</span></td></tr>
+          <tr><td class="b">접근 기록</td><td>관리자 요청 기록 누락 0건</td><td>Go 테스트 — 요청 수 = 기록 수</td><td><span class="ok">충족</span></td></tr>
+          <tr class="wt"><td class="b">배포</td><td>전산실 서버(불가 시 AWS)에서 HTTPS 접속</td><td>make server-kit 7/7 — 실서버 · 도메인 대기</td><td><span class="warn">서버 대기</span></td></tr>
+          <tr><td class="b">테스트</td><td>코드의 80% 이상이 테스트로 실행</td><td>make cover — 85.8%</td><td><span class="ok">충족</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 2.5절 · S7은 가짜 로그인으로 대신, S13은 자동 테스트와 목록 확인</span><span class="pg"></span></div>
+  <style>.slide tr.wt td{background:var(--amber-t)}</style>
+  <aside class="notes">Phase 1 완료 기준 열두 개 중 배포만 남았습니다. 설치 키트는 이 PC에서 HTTPS, http에서 https 이동, DB 포트 비공개, 교외 관리자 403, 빈 설치 값 시작 거부까지 확인했고, 실제 서버와 도메인을 받으면 같은 순서로 확인합니다.</aside>
+</section>
+
+<section class="slide" data-sec="6">
+  <div class="label"><span class="no">06</span>테스트 완료 기준</div>
+  <h1>측정 결과</h1>
+  <p class="sub">P0 목표 대비 실측 — 부하는 개발 PC(12코어) 기준</p>
+  <div class="body">
+    <div class="mgrid">
+      <div><span class="mk">조회 p95 · 2천 명</span><span class="num">2.91<small>ms</small></span><em>목표 1초 · 최대 53.3ms</em></div>
+      <div><span class="mk">실패 요청</span><span class="num">0<small>건</small></span><em>요청 63,977건 · 초당 약 318</em></div>
+      <div><span class="mk">같은 기기 동시 예약</span><span class="num">1<small>/100</small></span><em>성공 정확히 1건 · 실제 PostgreSQL</em></div>
+      <div><span class="mk">문장 커버리지</span><span class="num">85.8<small>%</small></span><em>기준 80%</em></div>
+      <div><span class="mk">e2e · 리허설</span><span class="num">13<small>+1</small></span><em>e2e 13개 · 리허설 1개(약 2.2분) 통과</em></div>
+      <div><span class="mk">서버 설치 키트</span><span class="num">7<small>/7</small></span><em>HTTPS · DB 비공개 · 교외 403 등</em></div>
+      <div><span class="mk">QR → 이용 시작</span><span class="num">0.6<small>초</small></span><em>목표 2초(AD-P003)</em></div>
+      <div><span class="mk">다른 학생 목록 반영</span><span class="num">4.8<small>초</small></span><em>목표 10초(AD-U002)</em></div>
+    </div>
+    <div class="band">응답 1건 약 640바이트(압축) — 초당 400건이면 약 2Mbps, 회선 20Mbps(A6) 안 · 서버 사양(4코어)은 서버 확보 후 같은 명령으로 재측정</div>
+  </div>
+  <div class="foot"><span class="term"><b>용어</b>  p95 — 요청 95%가 이 시간 안에 응답 · e2e — 휴대폰 화면부터 DB까지 전체 경로 시험 · 근거 make load(k6) · cover · e2e · rehearsal · server-kit</span><span class="pg"></span></div>
+  <style>
+    .mgrid{display:grid;grid-template-columns:repeat(4,1fr);border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);flex:1}
+    .mgrid>div{padding:22px 24px;display:flex;flex-direction:column;justify-content:center;gap:6px;border-left:2px solid var(--line2)}
+    .mgrid>div:nth-child(4n+1){border-left:none}
+    .mgrid>div:nth-child(-n+4){border-bottom:2px solid var(--line2)}
+    .mk{font-size:22px;font-weight:800;color:var(--ink2)}
+    .mgrid .num{font-size:76px;line-height:1.05}
+    .mgrid .num small{font-size:32px;font-weight:750;margin-left:4px;color:var(--ink2)}
+    .mgrid em{font-style:normal;font-size:20px;font-weight:650;color:var(--ink2)}
+  </style>
+  <aside class="notes">조회 속도는 2천 명이 5초마다 폴링하는 부하에서 95%가 3밀리초 안에 응답했습니다. 다만 개발 PC 12코어에서 잰 값이라, 서버 사양 4코어에서는 서버를 받은 뒤 같은 명령으로 다시 재야 합니다.</aside>
+</section>
+
+<!-- ───────────── 마무리 ───────────── -->
+<section class="slide" data-kind="outro">
+  <div class="label">WRAP-UP</div>
+  <h1>남은 과제</h1>
+  <p class="sub">외부 전제 확보 → 실서비스 전 필수 → 실서비스 이후</p>
+  <div class="body">
+    <div class="row wrapup" style="gap:24px">
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--amber);color:var(--amber)">외부 전제 확보 후</div>
+        <ul class="list tight">
+          <li>서버 · 도메인 → 실서버 HTTPS 접속, 서버 사양에서 부하 재측정</li>
+          <li>지도 키 → 네이버 지도 · 실제 GPS(F28)</li>
+          <li>SSO 승인 → 실제 로그인 · 실서비스 모드(F27)</li>
+          <li>토스 테스트 키 → 테스트 결제 1건 승인 · 조회 · 취소(R002)</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--plum);color:var(--plum)">실서비스 전 필수</div>
+        <ul class="list tight">
+          <li>예약 직접 취소 · 하루 예약 제한(R011 · R014)</li>
+          <li>매일 DB 백업과 복원 확인(R004)</li>
+          <li>면허 확인 의무 · 위치기반서비스사업 신고 여부(A10 · A12)</li>
+          <li>대역 연동 모두 끄기 · QR 모의 인증은 시연 모드에서만 — 모드 전달 방식은 HTTP API 결정 필요</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--ink2);color:var(--ink2)">실서비스 이후</div>
+        <ul class="list tight">
+          <li>내 이용 · 결제 내역(F13)</li>
+          <li>셔틀 노선 등록 화면(F17)</li>
+          <li>접속 기록 조회 화면(F20)</li>
+          <li>셔틀 끊김 관리자 알림</li>
+          <li>운영 규칙 편집 화면</li>
+          <li>AWS 이전(AD-M001)</li>
+        </ul></div>
+    </div>
+    <div class="band">외부 전제는 대역으로 시연 완료 — 실서비스 전환의 관건은 외부 확보와 실서비스 전 필수 항목</div>
+  </div>
+  <div class="foot"><span>근거 문서 · implementation-plan.md 2.5절 · 2.6절 · validation-report.md 4절</span><span class="pg"></span></div>
+  <style>.scope{padding:18px 24px}.sh{font-size:23px;font-weight:800;border-bottom:3px solid;padding-bottom:8px;margin-bottom:4px}.wrapup ul.list.tight li{font-size:23px;padding:10px 0 10px 22px}.wrapup ul.list.tight li::before{top:22px}</style>
+  <aside class="notes">남은 일은 세 묶음입니다. 외부 전제가 갖춰지면 바로 붙일 것, 실서비스를 열기 전에 반드시 할 것, 그리고 실서비스 이후의 기능입니다. QR 모의 인증을 시연 모드에서만 보이게 하려면 화면이 모드를 알아야 하므로, 그 전달 방식은 HTTP API 변경으로 먼저 결정해야 합니다.</aside>
+</section>
+
+<section class="slide" data-kind="outro">
+  <div class="label">WRAP-UP</div>
+  <h1>회고</h1>
+  <p class="sub">설계가 구현을 받친 지점과 구현에서 드러난 빈틈</p>
+  <div class="body">
+    <div class="row wrapup" style="gap:24px">
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--green);color:var(--green)">설계가 받친 지점</div>
+        <ul class="list tight">
+          <li><b>대역 연동</b>(ADR-002) — 외부 전제 0개로 S1~S13 리허설</li>
+          <li><b>DB 고유 제약</b>(ADR-003) — 동시 100건 성공 1, 서버 증설에도 안전</li>
+          <li><b>메모리 스냅샷</b>(ADR-006) — 2천 명 p95 2.91ms</li>
+          <li><b>의존 규칙 검사</b> — 단계마다 위반 0, 카나리아로 검사 자체 확인</li>
+          <li><b>설계 원칙 → 에이전트 지침</b> — CLAUDE.md에 직역</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--plum);color:var(--plum)">드러난 빈틈</div>
+        <ul class="list tight">
+          <li><b>결제 · 예약 결함 4건</b>(코드 리뷰) — 이중 승인 · 승인 준비 중 중단 · 실패 통지 유실 · 예약과 수리 상태 경합</li>
+          <li>공통점 — 원칙은 맞았으나 상태 전이 사이의 중단 · 경합 처리 누락</li>
+          <li>의존 규칙 검사로는 동작 결함 검출 불가 → 재현 테스트로 고정</li>
+          <li>실물 의존(QR 스티커 · GPS · 지도 키) → 모의 · 가상 지도로 대체</li>
+        </ul></div>
+      <div class="panel scope grow"><div class="sh" style="border-color:var(--blue);color:var(--blue)">다음 단계에 적용할 것</div>
+        <ul class="list tight">
+          <li>상태 전이마다 '여기서 중단되면?'을 테스트 목록에 포함</li>
+          <li>외부 전제 확보 즉시 실제 연동 테스트(R002)</li>
+          <li>서버 사양에서 부하 재측정</li>
+          <li>실서비스 전 필수 5개를 Phase 2 첫 작업으로</li>
+        </ul></div>
+    </div>
+    <div class="band">설계 결정은 측정으로 확인 · 결함은 상태 전이 사이 — 다음 설계에 <span class="k">중단 · 경합 시나리오</span> 추가</div>
+  </div>
+  <div class="foot"><span>근거 문서 · docs/code-review.md · implementation-plan.md 2.5절</span><span class="pg"></span></div>
+  <style>.scope{padding:18px 24px}.sh{font-size:23px;font-weight:800;border-bottom:3px solid;padding-bottom:8px;margin-bottom:4px}.wrapup ul.list.tight li{font-size:23px;padding:10px 0 10px 22px}.wrapup ul.list.tight li::before{top:22px}</style>
+  <aside class="notes">설계에서 정한 큰 결정들은 구현과 측정으로 그대로 확인됐습니다. 반면 코드 리뷰에서 나온 결함 네 건은 모두 두 상태를 바꾸는 사이에 서버가 멈추거나 다른 요청이 끼어드는 경우였습니다. 원칙은 맞았지만 그 사이를 다루는 테스트가 없었습니다. 다음에는 상태 전이마다 중단과 경합을 테스트 목록에 먼저 넣는 것을 제안합니다.</aside>
+</section>
+
+<section class="slide dark" data-kind="closing">
+  <div class="closing">
+    <div class="cl-k">캠퍼스 이동수단 공유 시스템 · ACAD 회고</div>
+    <div class="cl-t">감사합니다</div>
+    <div class="cl-s">질의응답</div>
+  </div>
+  <style>
+    .closing{position:absolute;left:128px;top:330px}
+    .cl-k{font-size:26px;font-weight:700;color:#4AA3FF}
+    .cl-t{font-size:96px;font-weight:820;margin-top:24px;line-height:1.1;letter-spacing:-.02em}
+    .cl-s{font-size:40px;font-weight:700;color:#C9D4E1;margin-top:26px}
+  </style>
+  <aside class="notes">질문 받겠습니다.</aside>
+</section>
+
+</div>
+<div id="notes"></div>
+<script>
+(function(){
+  const slides=[...document.querySelectorAll('.slide')];
+  const total=slides.length;
+  const secs=6;
+  slides.forEach((s,i)=>{
+    const n=String(i+1).padStart(2,'0');
+    let pg=s.querySelector('.foot .pg');
+    const kind=s.dataset.kind;
+    if(!s.querySelector('.foot') && kind!=='cover' && kind!=='closing'){
+      const f=document.createElement('div');f.className='foot';f.innerHTML='<span></span><span class="pg"></span>';s.appendChild(f);pg=f.querySelector('.pg');
+    }
+    if(pg) pg.textContent=n+' / '+total;
+    const sec=s.dataset.sec;
+    if(sec){
+      const p=document.createElement('div');p.className='progress';
+      for(let k=1;k<=secs;k++){const b=document.createElement('i');if(String(k)===sec)b.className='on';p.appendChild(b);}
+      s.appendChild(p);
+    }
+  });
+  const print=/[?&]print/.test(location.search);
+  if(print){document.body.classList.add('print');return;}
+  const stage=document.getElementById('stage');
+  const notes=document.getElementById('notes');
+  let cur=Math.min(Math.max(parseInt(location.hash.slice(1))||1,1),total)-1;
+  function fit(){const sc=Math.min(innerWidth/1920,innerHeight/1080);stage.style.transform='translate(-50%,-50%) scale('+sc+')';stage.style.transformOrigin='50% 50%';}
+  function show(i){
+    cur=Math.min(Math.max(i,0),total-1);
+    slides.forEach((s,k)=>s.classList.toggle('active',k===cur));
+    const a=slides[cur].querySelector('.notes');
+    notes.textContent=(cur+1)+' / '+total+'  ·  '+(a?a.textContent.trim():'');
+    history.replaceState(null,'','#'+(cur+1));
+  }
+  addEventListener('resize',fit);
+  addEventListener('hashchange',()=>{const n=parseInt(location.hash.slice(1));if(n&&n-1!==cur)show(n-1);});
+  addEventListener('keydown',e=>{
+    if(['ArrowRight','PageDown',' ','Enter'].includes(e.key)){e.preventDefault();show(cur+1);}
+    else if(['ArrowLeft','PageUp','Backspace'].includes(e.key)){e.preventDefault();show(cur-1);}
+    else if(e.key==='Home')show(0);else if(e.key==='End')show(total-1);
+    else if(e.key==='n'||e.key==='N')notes.classList.toggle('on');
+  });
+  addEventListener('click',e=>{if(e.target.closest('#notes'))return;show(cur+(e.clientX<innerWidth/3?-1:1));});
+  fit();show(cur);
+})();
+</script>
+</body>
+</html>
